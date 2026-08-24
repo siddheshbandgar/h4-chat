@@ -95,6 +95,7 @@ const ThreadSidebar = () => {
   const isScheduledTasksActive = pathname.startsWith("/automations");
   const isConnectionsActive = pathname.startsWith("/apps");
   const isHelpersActive = pathname.startsWith("/helpers");
+  const isSupportActive = pathname.startsWith("/support");
   const { isMobile, setOpenMobile } = useSidebar();
 
   const { deleteThread } = useThreadActions();
@@ -136,6 +137,13 @@ const ThreadSidebar = () => {
 
   const handleConnectionsClick = () => {
     router.push("/apps");
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+  };
+
+  const handleSupportClick = () => {
+    router.push("/support");
     if (isMobile) {
       setOpenMobile(false);
     }
@@ -233,6 +241,17 @@ const ThreadSidebar = () => {
               >
                 <Clock className="h-4 w-4" />
                 <span>Automations</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip="Help & feedback"
+                isActive={isSupportActive}
+                onClick={handleSupportClick}
+                className="cursor-pointer gap-2.5"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>Help &amp; feedback</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

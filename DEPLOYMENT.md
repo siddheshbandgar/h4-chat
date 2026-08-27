@@ -146,6 +146,31 @@ Edit `.env*` in **the repo**, as before. Each deploy copies them into `shared/`
 
 ---
 
+## Paths and overrides
+
+Every path below is a **default, not a hard-coded fact**. `deploy.sh` and
+`ecosystem.config.js` both read the same environment variables, so one override
+moves the whole setup:
+
+| Variable | Default | What it moves |
+|---|---|---|
+| `REPO` | `/home/hrushi-dev/projects/sakhi` | which checkout is deployed from |
+| `DEPLOY_ROOT` | `/home/hrushi-dev/deploys/sakhi` | `releases/`, `current`, `shared/` |
+| `APP` | `sakhi` | the pm2 process name |
+| `PORT` | `3000` | listen port and health check |
+
+```bash
+DEPLOY_ROOT=/srv/sakhi APP=sakhi-staging PORT=3001 ./deploy.sh
+```
+
+`deploy.sh` exports these before `pm2 reload`, so `ecosystem.config.js` derives
+`cwd` from the same value. On `pm2 resurrect` at boot nothing is exported and
+they fall back to the production defaults.
+
+Still hard-coded: the Node path (`/home/hrushi-dev/.nvm/versions/node/v24.20.0`)
+in `deploy.sh`'s `PATH` and the pm2 `interpreter`. Moving to another box means
+changing those too.
+
 ## Build resource limits
 
 `next build` uses Turbopack, whose Rust thread pool sizes itself from CPU

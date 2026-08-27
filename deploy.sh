@@ -17,12 +17,18 @@ set -euo pipefail
 
 export PATH="/home/hrushi-dev/.nvm/versions/node/v24.20.0/bin:$PATH"
 
-REPO="/home/hrushi-dev/projects/sakhi"
-DEPLOY_ROOT="/home/hrushi-dev/deploys/sakhi"
+# Paths are defaults, not facts. Override via the environment to deploy this
+# app from a different checkout, onto a different box, or under a different
+# pm2 name. ecosystem.config.js reads DEPLOY_ROOT too, so `current` follows.
+REPO="${REPO:-/home/hrushi-dev/projects/sakhi}"
+DEPLOY_ROOT="${DEPLOY_ROOT:-/home/hrushi-dev/deploys/sakhi}"
+APP="${APP:-sakhi}"
+PORT="${PORT:-3000}"
+export DEPLOY_ROOT APP PORT
+
 RELEASES="$DEPLOY_ROOT/releases"
 SHARED="$DEPLOY_ROOT/shared"
 CURRENT="$DEPLOY_ROOT/current"
-APP="sakhi"
 
 REF="${1:-HEAD}"
 KEEP="${KEEP_RELEASES:-3}"
@@ -134,7 +140,7 @@ fi
 # ---------------------------------------------------------- health + prune
 echo "==> health check"
 for i in $(seq 1 30); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/ || true)
+  code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/ || true)
   if [ "$code" = "200" ] || [ "$code" = "307" ] || [ "$code" = "302" ]; then
     echo "==> healthy (HTTP $code)"
     pm2 save >/dev/null

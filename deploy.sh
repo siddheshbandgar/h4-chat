@@ -92,7 +92,7 @@ fi
 # Traceability: what is actually running, without needing a clean tree.
 {
   echo "ref:        $REF"
-  echo "commit:     $(git rev-parse HEAD)"
+  echo "commit:     $(git rev-parse "$REF")"
   echo "subject:    $(git log -1 --pretty=%s "$REF")"
   echo "deployed:   $(date -Is)"
 } > "$RELEASE/RELEASE_INFO"

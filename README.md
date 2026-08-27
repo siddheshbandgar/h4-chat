@@ -47,7 +47,16 @@ See [`env.example`](./env.example) for the full list of required and optional va
 
 ## Deploy
 
-This project is set up to deploy on [Vercel](https://vercel.com). Configure the environment variables above in your Vercel project settings before deploying.
+Production runs on a self-hosted box under pm2, behind a cloudflared tunnel at
+`tunnel.reelads.pro` — **not** on Vercel.
+
+```bash
+./deploy.sh          # deploy HEAD, zero downtime, ~60s
+```
+
+Deploys use immutable git-based releases with an atomic symlink switch. See
+**[DEPLOYMENT.md](./DEPLOYMENT.md)** for the full guide: how it works, rollback,
+env handling, build resource limits, and troubleshooting.
 
 ## Contributing
 

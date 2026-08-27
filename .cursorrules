@@ -106,3 +106,14 @@ For API routes
 /(feature)/schema.ts - types for it's input and response format
 
 use this schema when calling these routes using axios
+
+## Deployment
+
+Production is self-hosted (pm2 + cloudflared tunnel), NOT Vercel.
+Deploy with `./deploy.sh` from the repo root. Read DEPLOYMENT.md before
+touching deploy.sh, ecosystem.config.js, or anything under
+/home/hrushi-dev/deploys/sakhi/.
+
+Critical: never run `next build` in this repo while production is up — it
+rewrites .next underneath the running server and causes 500s. Builds happen
+inside a release directory, which deploy.sh handles.

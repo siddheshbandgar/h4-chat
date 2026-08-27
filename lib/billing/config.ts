@@ -3,8 +3,12 @@ import type { AIModel } from "@/lib/available-models";
 export const BILLING_TIMEZONE = "Asia/Kolkata";
 export const CREDIT_FORMULA_VERSION = 1;
 export const MODEL_RATE_VERSION = 1;
-export const CREDIT_MULTIPLIER = 2;
+export const PLUS_CREDIT_MULTIPLIER = 2.5;
+export const PRO_CREDIT_MULTIPLIER = 7;
 export const FREE_CREDIT_MULTIPLIER = 7;
+// Used only when a caller bills without a plan in hand; the entry paid tier is
+// the conservative choice there.
+export const DEFAULT_CREDIT_MULTIPLIER = PLUS_CREDIT_MULTIPLIER;
 export const WELCOME_CREDITS = 500;
 
 export const CREDIT_RECHARGE = {
@@ -90,7 +94,7 @@ export const BILLING_PLANS: Record<BillingPlanId, BillingPlan> = {
     interval: "monthly",
     pricePaise: 39_900,
     monthlyCredits: 10_000,
-    creditMultiplier: CREDIT_MULTIPLIER,
+    creditMultiplier: PLUS_CREDIT_MULTIPLIER,
     connectionLimit: null,
     automationLimit: 10,
     allowParallelTasks: false,
@@ -104,7 +108,7 @@ export const BILLING_PLANS: Record<BillingPlanId, BillingPlan> = {
     interval: "annual",
     pricePaise: 399_000,
     monthlyCredits: 10_000,
-    creditMultiplier: CREDIT_MULTIPLIER,
+    creditMultiplier: PLUS_CREDIT_MULTIPLIER,
     connectionLimit: null,
     automationLimit: 10,
     allowParallelTasks: false,
@@ -118,7 +122,7 @@ export const BILLING_PLANS: Record<BillingPlanId, BillingPlan> = {
     interval: "monthly",
     pricePaise: 199_900,
     monthlyCredits: 50_000,
-    creditMultiplier: CREDIT_MULTIPLIER,
+    creditMultiplier: PRO_CREDIT_MULTIPLIER,
     connectionLimit: null,
     automationLimit: 50,
     allowParallelTasks: true,
@@ -132,7 +136,7 @@ export const BILLING_PLANS: Record<BillingPlanId, BillingPlan> = {
     interval: "annual",
     pricePaise: 1_999_000,
     monthlyCredits: 50_000,
-    creditMultiplier: CREDIT_MULTIPLIER,
+    creditMultiplier: PRO_CREDIT_MULTIPLIER,
     connectionLimit: null,
     automationLimit: 50,
     allowParallelTasks: true,
@@ -326,6 +330,7 @@ export const MODEL_RATES: Record<string, ModelRate> = {
 export const getModelRate = (modelId: string) => MODEL_RATES[modelId];
 
 // Add only real vendor charges here, in nanoUSD per successful tool call.
-// Keep this separate from CREDIT_MULTIPLIER so provider cost and pricing policy
+// Keep this separate from the plan credit multipliers so provider cost and
+// pricing policy
 // remain auditable.
 export const METERED_TOOL_COSTS_NANO_USD: Readonly<Record<string, number>> = {};

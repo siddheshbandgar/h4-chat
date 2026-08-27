@@ -1,6 +1,6 @@
 import {
   CREDIT_FORMULA_VERSION,
-  CREDIT_MULTIPLIER,
+  DEFAULT_CREDIT_MULTIPLIER,
   MODEL_RATE_VERSION,
   METERED_TOOL_COSTS_NANO_USD,
   getModelRate,
@@ -100,7 +100,7 @@ export const calculateCredits = (
   );
   const toolCostPicoUsd = BigInt(toolCostNanoUsd) * PICO_USD_PER_NANO_USD;
   const totalCostPicoUsd = modelCostPicoUsd + toolCostPicoUsd;
-  const creditMultiplier = input.creditMultiplier ?? CREDIT_MULTIPLIER;
+  const creditMultiplier = input.creditMultiplier ?? DEFAULT_CREDIT_MULTIPLIER;
   const multiplierScaled = BigInt(Math.round(creditMultiplier * 1_000));
   const calculatedCredits = ceilDivide(
     totalCostPicoUsd * multiplierScaled,

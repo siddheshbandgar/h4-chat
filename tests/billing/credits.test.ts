@@ -17,8 +17,8 @@ describe("credit calculation", () => {
     });
 
     expect(result.modelCostNanoUsd).toBe(6_538_140);
-    expect(result.credits).toBe(14);
-    expect(result.creditMultiplier).toBe(2);
+    expect(result.credits).toBe(17);
+    expect(result.creditMultiplier).toBe(2.5);
   });
 
   it("rounds once after summing every model step", () => {
@@ -43,7 +43,7 @@ describe("credit calculation", () => {
     });
 
     // Each step costs $0.00042, but the whole task costs $0.00126.
-    expect(result.credits).toBe(3);
+    expect(result.credits).toBe(4);
   });
 
   it("uses cached-input rates without double-counting cached tokens", () => {

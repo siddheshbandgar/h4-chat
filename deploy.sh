@@ -15,7 +15,7 @@
 #   ./deploy.sh d4abcdb      # deploy any commit
 set -euo pipefail
 
-export PATH="/home/hrushi-dev/.nvm/versions/node/v24.20.0/bin:$PATH"
+export PATH="/home/hrushi-dev/.nvm/current/bin:$PATH"
 
 # Paths are defaults, not facts. Override via the environment to deploy this
 # app from a different checkout, onto a different box, or under a different

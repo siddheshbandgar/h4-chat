@@ -191,6 +191,53 @@ Next would spawn 3 workers onto 2 cores.
 
 ---
 
+## Surviving a reboot
+
+Two things must come back: the tunnel and the app.
+
+- **cloudflared** is a system service (`enabled`), reading `/etc/cloudflared/token`.
+  It returns on its own — nothing to do.
+- **pm2** needs a boot unit. `pm2 save` (which `deploy.sh` runs after every
+  successful health check) only *writes* `~/.pm2/dump.pm2`; something has to
+  read it at boot. That something is installed once, as root:
+
+  ```bash
+  sudo env PATH=$PATH:/home/hrushi-dev/.nvm/current/bin \
+    pm2 startup systemd -u hrushi-dev --hp /home/hrushi-dev
+  ```
+
+  This writes a **system** unit (`/etc/systemd/system/pm2-hrushi-dev.service`)
+  running as `User=hrushi-dev`. It does **not** need `loginctl enable-linger` —
+  lingering only applies to `systemctl --user` units.
+
+Without that unit, a reboot leaves cloudflared tunnelling to a port with nothing
+listening: the site is unreachable until someone starts pm2 by hand.
+
+## Upgrading Node
+
+Node is referenced through a **stable symlink**, not a version path:
+
+```
+/home/hrushi-dev/.nvm/current -> .nvm/versions/node/vX.Y.Z
+```
+
+`deploy.sh`'s `PATH`, pm2's `interpreter`, and the systemd unit all point at
+`.nvm/current/bin`, so an upgrade repoints one link instead of editing three
+places. The symlink is ours — nvm neither creates nor maintains it.
+
+Note that nvm installs global packages **per version**, so a new Node has no
+pm2 until you carry it over:
+
+```bash
+nvm install <new-version> --reinstall-packages-from=current   # brings pm2 along
+ln -sfn ~/.nvm/versions/node/<new-version> ~/.nvm/current     # repoint
+pm2 update                                                    # respawn the daemon
+./deploy.sh                                                   # rebuild against it
+```
+
+Skipping `--reinstall-packages-from` leaves `.nvm/current/bin/pm2` missing, which
+breaks deploys *and* boot resurrection.
+
 ## Rules (read before changing anything here)
 
 - **Never run `next build` in `projects/sakhi` while production is up.** That is

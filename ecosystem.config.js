@@ -17,7 +17,7 @@ module.exports = {
       // not a pnpm wrapper, or PM2 falls back to fork mode.
       script: "node_modules/next/dist/bin/next",
       args: `start -p ${PORT}`,
-      interpreter: "/home/hrushi-dev/.nvm/versions/node/v24.20.0/bin/node",
+      interpreter: "/home/hrushi-dev/.nvm/current/bin/node",
 
       // Cluster mode is what makes `pm2 reload` zero-downtime: PM2 brings a
       // new worker up and waits for it to bind before retiring the old one.

@@ -114,36 +114,9 @@ const ThreadSidebar = () => {
     }
   };
 
-  const handleNewThreadClick = () => {
-    router.push("/chat");
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
-
-  const handleScheduledTasksClick = () => {
-    router.push("/automations");
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
-
-  const handleHelpersClick = () => {
-    router.push("/helpers");
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
-
-  const handleConnectionsClick = () => {
-    router.push("/apps");
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
-
-  const handleSupportClick = () => {
-    router.push("/support");
+  // Sidebar tabs navigate via <Link> so Next prefetches each route ahead of the
+  // click; this only closes the drawer on mobile.
+  const handleNavClick = () => {
     if (isMobile) {
       setOpenMobile(false);
     }
@@ -202,56 +175,71 @@ const ThreadSidebar = () => {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
+                asChild
                 tooltip="New Chat"
-                onClick={handleNewThreadClick}
+                onClick={handleNavClick}
                 className="cursor-pointer gap-2.5"
               >
-                <Edit className="h-4 w-4" />
-                <span>New Chat</span>
+                <Link href="/chat">
+                  <Edit className="h-4 w-4" />
+                  <span>New Chat</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
+                asChild
                 tooltip="Apps"
                 isActive={isConnectionsActive}
-                onClick={handleConnectionsClick}
+                onClick={handleNavClick}
                 className="cursor-pointer gap-2.5"
               >
-                <Blocks className="h-4 w-4" />
-                <span>Apps</span>
+                <Link href="/apps">
+                  <Blocks className="h-4 w-4" />
+                  <span>Apps</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
+                asChild
                 tooltip="Helpers"
                 isActive={isHelpersActive}
-                onClick={handleHelpersClick}
+                onClick={handleNavClick}
                 className="cursor-pointer gap-2.5"
               >
-                <BookOpen className="h-4 w-4" />
-                <span>Helpers</span>
+                <Link href="/helpers">
+                  <BookOpen className="h-4 w-4" />
+                  <span>Helpers</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
+                asChild
                 tooltip="Automations"
                 isActive={isScheduledTasksActive}
-                onClick={handleScheduledTasksClick}
+                onClick={handleNavClick}
                 className="cursor-pointer gap-2.5"
               >
-                <Clock className="h-4 w-4" />
-                <span>Automations</span>
+                <Link href="/automations">
+                  <Clock className="h-4 w-4" />
+                  <span>Automations</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
+                asChild
                 tooltip="Help & feedback"
                 isActive={isSupportActive}
-                onClick={handleSupportClick}
+                onClick={handleNavClick}
                 className="cursor-pointer gap-2.5"
               >
-                <MessageSquare className="h-4 w-4" />
-                <span>Help &amp; feedback</span>
+                <Link href="/support">
+                  <MessageSquare className="h-4 w-4" />
+                  <span>Help &amp; feedback</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

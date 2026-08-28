@@ -3,7 +3,14 @@
 import { useChat } from "@ai-sdk/react";
 import { MessageList } from "@/components/chat/message-list";
 import { ChatInput } from "@/components/chat/chat-input";
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useCallback,
+} from "react";
 import {
   getDefaultModel,
   getModelById,
@@ -279,7 +286,10 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   */
 
   // Clear stale messages immediately when the route changes to another thread.
-  useEffect(() => {
+  // Layout effects, not passive ones: the thread's messages are usually already
+  // in the query cache, so running before paint swaps them in on the same frame
+  // instead of painting an empty list first.
+  useLayoutEffect(() => {
     if (previousThreadIdRef.current === threadId) {
       return;
     }
@@ -290,7 +300,7 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   }, [threadId, setMessages]);
 
   // Replace messages when navigating between existing threads.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!threadId || loadedThreadIdRef.current === threadId) {
       return;
     }

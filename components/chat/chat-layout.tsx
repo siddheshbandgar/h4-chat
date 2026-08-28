@@ -107,15 +107,7 @@ const ThreadSidebar = () => {
     title: string;
   } | null>(null);
 
-  const handleThreadClick = (threadId: string) => {
-    router.push(`/chat/${threadId}`);
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
-
-  // Sidebar tabs navigate via <Link> so Next prefetches each route ahead of the
-  // click; this only closes the drawer on mobile.
+  // Navigation itself is handled by <Link>; this only closes the mobile drawer.
   const handleNavClick = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -259,7 +251,7 @@ const ThreadSidebar = () => {
               groupedThreads={groupedThreads}
               starredThreads={starredThreads}
               currentThreadId={currentThreadId}
-              onThreadClick={handleThreadClick}
+              onThreadSelect={handleNavClick}
               onDeleteThread={handleDeleteThread}
               onLoadMore={() => fetchNextPage()}
               hasMoreThreads={!!hasNextPage}
@@ -391,7 +383,7 @@ interface ThreadsListProps {
   threads: Thread[];
   starredThreads: Thread[];
   currentThreadId: string;
-  onThreadClick: (threadId: string) => void;
+  onThreadSelect: () => void;
   onDeleteThread: (threadId: string, threadTitle: string) => void;
   onLoadMore: () => void;
   hasMoreThreads: boolean;
@@ -402,7 +394,7 @@ const ThreadsList = ({
   groupedThreads,
   starredThreads,
   currentThreadId,
-  onThreadClick,
+  onThreadSelect,
   onDeleteThread,
   onLoadMore,
   hasMoreThreads,
@@ -446,7 +438,7 @@ const ThreadsList = ({
         <StarredThreadsSection
           starredThreads={starredThreads}
           currentThreadId={currentThreadId}
-          onThreadClick={onThreadClick}
+          onThreadSelect={onThreadSelect}
           onDeleteThread={onDeleteThread}
         />
       ) : null}
@@ -466,7 +458,7 @@ const ThreadsList = ({
                     key={thread.id}
                     thread={thread}
                     isActive={currentThreadId === thread.id}
-                    onThreadClick={onThreadClick}
+                    onThreadSelect={onThreadSelect}
                     onDeleteThread={onDeleteThread}
                   />
                 ))}
@@ -503,14 +495,14 @@ const STARRED_OPEN_STORAGE_KEY = "sidebar:starred-open";
 interface StarredThreadsSectionProps {
   starredThreads: Thread[];
   currentThreadId: string;
-  onThreadClick: (threadId: string) => void;
+  onThreadSelect: () => void;
   onDeleteThread: (threadId: string, threadTitle: string) => void;
 }
 
 const StarredThreadsSection = ({
   starredThreads,
   currentThreadId,
-  onThreadClick,
+  onThreadSelect,
   onDeleteThread,
 }: StarredThreadsSectionProps) => {
   const [isOpen, setIsOpen] = useState(true);
@@ -561,7 +553,7 @@ const StarredThreadsSection = ({
                 key={thread.id}
                 thread={thread}
                 isActive={currentThreadId === thread.id}
-                onThreadClick={onThreadClick}
+                onThreadSelect={onThreadSelect}
                 onDeleteThread={onDeleteThread}
               />
             ))}
@@ -575,20 +567,37 @@ const StarredThreadsSection = ({
 interface ThreadItemProps {
   thread: Thread;
   isActive: boolean;
-  onThreadClick: (threadId: string) => void;
+  onThreadSelect: () => void;
   onDeleteThread: (threadId: string, threadTitle: string) => void;
 }
+
+// "full" is the runtime value of the internal PrefetchKind enum. The default
+// "auto" prefetch stops at the nearest loading.tsx, and /chat/[threadId] has
+// none, so only a full prefetch actually caches anything.
+type FullPrefetch = (href: string, options: { kind: "full" }) => void;
+
+// On pointer intent rather than <Link>'s viewport prefetch, which would fire a
+// request for every row in the sidebar. Next's segment cache dedupes repeats.
+const usePrefetchThreadOnIntent = (href: string) => {
+  const router = useRouter();
+
+  return React.useCallback(() => {
+    (router.prefetch as unknown as FullPrefetch)(href, { kind: "full" });
+  }, [href, router]);
+};
 
 const ThreadItem = ({
   thread,
   isActive,
-  onThreadClick,
+  onThreadSelect,
   onDeleteThread,
 }: ThreadItemProps) => {
   const { updateThread } = useThreadActions();
   const isScheduledTaskThread = Boolean(
     thread.scheduledTaskId || thread.scheduledTaskRunId,
   );
+  const threadHref = `/chat/${thread.id}`;
+  const prefetchThread = usePrefetchThreadOnIntent(threadHref);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
@@ -657,20 +666,29 @@ const ThreadItem = ({
         ) : (
           <>
             <SidebarMenuButton
+              asChild
               tooltip={thread.title}
               isActive={isActive}
               className="cursor-pointer group-has-data-[sidebar=menu-action]/menu-item:pr-2"
-              onClick={() => onThreadClick(thread.id)}
             >
-              <div className="flex items-center gap-2 flex-1 min-w-0">
-                <h3 className="text-sm truncate text-left">{thread.title}</h3>
-                {isScheduledTaskThread ? (
-                  <Clock
-                    className="ml-auto h-3.5 w-3.5 shrink-0 text-sidebar-automation-icon"
-                    aria-label="Automation thread"
-                  />
-                ) : null}
-              </div>
+              <Link
+                href={threadHref}
+                prefetch={false}
+                onPointerEnter={prefetchThread}
+                onPointerDown={prefetchThread}
+                onFocus={prefetchThread}
+                onClick={onThreadSelect}
+              >
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <h3 className="text-sm truncate text-left">{thread.title}</h3>
+                  {isScheduledTaskThread ? (
+                    <Clock
+                      className="ml-auto h-3.5 w-3.5 shrink-0 text-sidebar-automation-icon"
+                      aria-label="Automation thread"
+                    />
+                  ) : null}
+                </div>
+              </Link>
             </SidebarMenuButton>
 
             <ThreadItemActions

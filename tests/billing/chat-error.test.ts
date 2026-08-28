@@ -44,14 +44,14 @@ describe("chat billing errors", () => {
       JSON.stringify({
         error: "The selected model is no longer available.",
         code: "INVALID_MODEL",
-        fallbackModelId: "deepseek/deepseek-v4-flash",
+        fallbackModelId: "deepseek/deepseek-v4-flash-0731",
         fallbackModelName: "Sakhi 1",
       }),
     );
 
     expect(result).toEqual({
       code: "INVALID_MODEL",
-      fallbackModelId: "deepseek/deepseek-v4-flash",
+      fallbackModelId: "deepseek/deepseek-v4-flash-0731",
       message:
         "That model is no longer available. I switched you to **Sakhi 1**. Please send your message again.",
     });

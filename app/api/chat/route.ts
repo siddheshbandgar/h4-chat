@@ -53,7 +53,7 @@ export async function POST(req: Request) {
 
   const {
     messages,
-    modelId = "deepseek/deepseek-v4-flash",
+    modelId = "deepseek/deepseek-v4-flash-0731",
     authToken,
     threadId,
     hasMcpServers,
@@ -1125,11 +1125,11 @@ function createMemoryTools({ userId }: { userId?: string }): ToolSet {
 }
 
 function getProviderOptions(modelId: string, userId: string) {
-  if (modelId === "deepseek/deepseek-v4-flash") {
+  if (modelId === "deepseek/deepseek-v4-flash-0731") {
     return {
       providerOptions: {
         gateway: {
-          order: ["novita", "digitalocean", "deepseek", "fireworks"],
+          order: ["digitalocean", "deepseek", "fireworks"],
           user: userId,
           tags: ["feature:chat"],
         },

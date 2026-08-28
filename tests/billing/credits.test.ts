@@ -9,7 +9,7 @@ describe("credit calculation", () => {
     const result = calculateCredits({
       models: [
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 45_125,
           outputTokens: 788,
         },
@@ -25,17 +25,17 @@ describe("credit calculation", () => {
     const result = calculateCredits({
       models: [
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 3_000,
           outputTokens: 0,
         },
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 3_000,
           outputTokens: 0,
         },
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 3_000,
           outputTokens: 0,
         },
@@ -48,7 +48,7 @@ describe("credit calculation", () => {
 
   it("uses cached-input rates without double-counting cached tokens", () => {
     const cost = calculateModelCostPicoUsd({
-      modelId: "deepseek/deepseek-v4-flash",
+      modelId: "deepseek/deepseek-v4-flash-0731",
       inputTokens: 1_000,
       cacheReadTokens: 400,
       outputTokens: 100,
@@ -62,7 +62,7 @@ describe("credit calculation", () => {
     const result = calculateCredits({
       models: [
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 1_000,
           outputTokens: 0,
         },
@@ -77,7 +77,7 @@ describe("credit calculation", () => {
     const result = calculateCredits({
       models: [
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 45_125,
           outputTokens: 788,
         },
@@ -92,7 +92,7 @@ describe("credit calculation", () => {
     const result = calculateCredits({
       models: [
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 45_125,
           outputTokens: 788,
         },
@@ -108,7 +108,7 @@ describe("credit calculation", () => {
     const result = calculateCredits({
       models: [
         {
-          modelId: "deepseek/deepseek-v4-flash",
+          modelId: "deepseek/deepseek-v4-flash-0731",
           inputTokens: 0,
           outputTokens: 0,
         },

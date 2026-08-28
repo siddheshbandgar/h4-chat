@@ -125,7 +125,7 @@ export const availableModels: AIModel[] = [
     capabilities: multimodalToolModel,
   },
   {
-    id: "deepseek/deepseek-v4-flash",
+    id: "deepseek/deepseek-v4-flash-0731",
     name: "Sakhi 1",
     description: "Fast Sakhi model with long context and tool use",
     provider: "deepseek",

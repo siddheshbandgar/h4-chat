@@ -86,7 +86,7 @@ export const BILLING_PLANS: Record<BillingPlanId, BillingPlan> = {
     connectionLimit: 5,
     automationLimit: 1,
     allowParallelTasks: false,
-    allowedModels: ["deepseek/deepseek-v4-flash"],
+    allowedModels: ["deepseek/deepseek-v4-flash-0731"],
   },
   plus_monthly: {
     id: "plus_monthly",
@@ -192,7 +192,7 @@ const rate = (
 // Values are integer picoUSD per token. They mirror the AI Gateway catalog
 // reviewed for MODEL_RATE_VERSION and must be versioned when prices change.
 export const MODEL_RATES: Record<string, ModelRate> = {
-  "deepseek/deepseek-v4-flash": rate("deepseek/deepseek-v4-flash", {
+  "deepseek/deepseek-v4-flash-0731": rate("deepseek/deepseek-v4-flash-0731", {
     inputPicoUsdPerToken: 140_000,
     outputPicoUsdPerToken: 280_000,
     cacheReadPicoUsdPerToken: 28_000,

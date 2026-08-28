@@ -1,7 +1,6 @@
 import { memo } from "react";
-// Type-only, and erased at build time. The deep paths below are typed by
-// ambient declarations inside this module's .d.ts, which only take effect once
-// something pulls that file into the program.
+// Type-only, but load-bearing: it pulls in the .d.ts whose ambient
+// declarations type the deep paths below.
 import type { SyntaxHighlighterProps } from "react-syntax-highlighter";
 import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
 import { a11yDark } from "react-syntax-highlighter/dist/esm/styles/prism";
@@ -20,12 +19,9 @@ import sql from "react-syntax-highlighter/dist/esm/languages/prism/sql";
 import tsx from "react-syntax-highlighter/dist/esm/languages/prism/tsx";
 import yaml from "react-syntax-highlighter/dist/esm/languages/prism/yaml";
 
-// The default `Prism` build carries all ~300 refractor languages (268 KB
-// gzipped, in the same chunk as react-markdown, on every chat page). These are
-// the ones worth paying for; anything else falls through to unhighlighted code,
-// which the refractor path already handles by catching and returning the raw
-// value. Each module registers its own dependencies and aliases, so tsx brings
-// jsx/typescript/javascript/markup and bash answers to sh and shell.
+// The default `Prism` build bundles all ~300 languages. Each module below
+// registers its own dependencies and aliases; anything unregistered renders
+// unhighlighted.
 const languages = {
   bash,
   css,

@@ -286,9 +286,7 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   */
 
   // Clear stale messages immediately when the route changes to another thread.
-  // Layout effects, not passive ones: the thread's messages are usually already
-  // in the query cache, so running before paint swaps them in on the same frame
-  // instead of painting an empty list first.
+  // Layout effect so the cached messages swap in before paint, not after.
   useLayoutEffect(() => {
     if (previousThreadIdRef.current === threadId) {
       return;
@@ -323,12 +321,9 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
       return;
     }
 
-    // Navigating away mid-response leaves the stream running detached; it saves
-    // the reply into the query cache, which this instance would otherwise never
-    // read back. Only adopt a cache that has grown a trailing *assistant*
-    // message — the user message is written before the send completes, so a
-    // trailing user message just means our own send is still in flight, and
-    // replacing the list there would duplicate it.
+    // Pick up a reply that a detached stream finished while we were away. Must
+    // be a trailing assistant message: a trailing user one means our own send is
+    // still in flight, and adopting the cache there would duplicate it.
     if (
       status !== "ready" ||
       threadData.messages.length <= messages.length ||

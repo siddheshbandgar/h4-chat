@@ -571,13 +571,10 @@ interface ThreadItemProps {
   onDeleteThread: (threadId: string, threadTitle: string) => void;
 }
 
-// "full" is the runtime value of the internal PrefetchKind enum. The default
-// "auto" prefetch stops at the nearest loading.tsx, and /chat/[threadId] has
-// none, so only a full prefetch actually caches anything.
+// "auto" prefetch only caches down to a loading.tsx, and this route has none.
 type FullPrefetch = (href: string, options: { kind: "full" }) => void;
 
-// On pointer intent rather than <Link>'s viewport prefetch, which would fire a
-// request for every row in the sidebar. Next's segment cache dedupes repeats.
+// On intent, not on viewport: the sidebar renders every loaded thread.
 const usePrefetchThreadOnIntent = (href: string) => {
   const router = useRouter();
 

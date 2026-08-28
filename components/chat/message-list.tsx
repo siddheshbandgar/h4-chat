@@ -41,9 +41,6 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react";
-// Most chats never contain a fenced code block, so the highlighter and its
-// language definitions load on first sight of one rather than with the page.
-const CodeBlock = lazy(() => import("./code-block"));
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -52,6 +49,9 @@ import {
 } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { PricingLink } from "@/components/billing/pricing-link";
+
+// Most chats have no code block, so don't ship the highlighter with the page.
+const CodeBlock = lazy(() => import("./code-block"));
 
 type ToolAppIcon = {
   slug: string;
@@ -991,9 +991,7 @@ const MarkdownPart = memo(({ text }: { text: string }) => (
 
 MarkdownPart.displayName = "MarkdownPart";
 
-// Shown while the highlighter chunk loads. Mirrors a11yDark's pre styling so
-// the highlighted version swaps in without the block resizing or changing
-// colour — it matters most mid-stream, where blocks appear as they are typed.
+// Mirrors a11yDark so the highlighted version swaps in without resizing.
 const PlainCodeBlock = ({ value }: { value: string }) => (
   <div className="max-w-full overflow-x-auto [&_pre]:my-0 [&_pre]:max-w-none">
     <pre

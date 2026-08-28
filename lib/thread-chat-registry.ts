@@ -3,7 +3,7 @@ import type { ThreadMessage } from "@/lib/types/thread";
 
 // Chat instances outlive the component that renders them, so a stream keeps
 // filling its thread while you are looking at another one.
-const MAX_CACHED_CHATS = 5;
+const MAX_CACHED_CHATS = 2;
 
 type Entry = {
   chat: Chat<ThreadMessage>;

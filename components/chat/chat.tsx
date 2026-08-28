@@ -63,10 +63,6 @@ type GeneratedTitleResponse = {
 };
 
 let newThreadDraft = "";
-let latestHasMcpServers: boolean | undefined;
-// Same reason: onError is bound once per thread, so it must not hold the
-// setter of a component that has since unmounted.
-let latestSetSelectedModel: ((model: AIModel) => void) | undefined;
 let consumedPromptFromUrl: string | undefined;
 
 const deductCreditsFromCachedUser = (
@@ -177,8 +173,6 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   // Only skip MCP on the server when we know the user has none; while loading,
   // omit the flag so the API still fetches (safe for first paint / cache miss).
   const hasMcpServers = mcpServersFetched ? mcpServers.length > 0 : undefined;
-  latestHasMcpServers = hasMcpServers;
-  latestSetSelectedModel = setSelectedModel;
 
   const { createThread, addMessageToThread } = useThreadActions();
 
@@ -193,22 +187,9 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
       getThreadChat(threadId, () => {
         const session: ChatSession<ThreadMessage> = new ChatSession<ThreadMessage>({
           id: threadId,
-          transport: new DefaultChatTransport({
-            api: "/api/chat",
-            body: () =>
-              latestHasMcpServers === undefined
-                ? {}
-                : { hasMcpServers: latestHasMcpServers },
-          }),
+          transport: new DefaultChatTransport({ api: "/api/chat" }),
           onError: (error) => {
             const parsedError = parseChatApiError(error.message);
-            if (parsedError.code === "INVALID_MODEL") {
-              latestSetSelectedModel?.(
-                (parsedError.fallbackModelId
-                  ? getModelById(parsedError.fallbackModelId)
-                  : undefined) ?? getDefaultModel(),
-              );
-            }
             if (uid && parsedError.billingCode) {
               void queryClient.invalidateQueries({
                 queryKey: userKeys.detail(uid),
@@ -266,8 +247,26 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
     [threadId],
   );
 
-  const { messages, setMessages, sendMessage, status, stop } =
+  const { messages, setMessages, sendMessage, status, stop, error } =
     useChat<ThreadMessage>({ chat: chatSession });
+
+  // Belongs to whichever component is mounted, not to the thread's onError,
+  // which binds once and outlives it.
+  const handledModelErrorRef = useRef<unknown>(null);
+
+  useEffect(() => {
+    if (!error || handledModelErrorRef.current === error) return;
+    handledModelErrorRef.current = error;
+
+    const parsedError = parseChatApiError(error.message);
+    if (parsedError.code !== "INVALID_MODEL") return;
+
+    setSelectedModel(
+      (parsedError.fallbackModelId
+        ? getModelById(parsedError.fallbackModelId)
+        : undefined) ?? getDefaultModel(),
+    );
+  }, [error]);
 
   const isLoading = status === "submitted" || status === "streaming";
   // The instance is per thread, so its messages always belong to this thread.

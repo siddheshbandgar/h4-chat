@@ -410,6 +410,9 @@ export const getComposioSessionTools = async (
   if (storedSessionId) {
     const cached = toolsCache.get(storedSessionId);
     if (cached && cached.expiresAt > Date.now()) {
+      console.log(
+        `composio tools cache: HIT (pid ${process.pid}, expires in ${Math.round((cached.expiresAt - Date.now()) / 1000)}s)`,
+      );
       sessionIdCache.set(cacheKey, storedSessionId);
       return withComposioRequestContext(cached.tools, {
         userId,
@@ -417,6 +420,13 @@ export const getComposioSessionTools = async (
         authContext: options.authContext,
       });
     }
+    console.log(
+      `composio tools cache: MISS (pid ${process.pid}, ${cached ? "expired" : "absent"}, cacheSize ${toolsCache.size})`,
+    );
+  } else {
+    console.log(
+      `composio tools cache: MISS (pid ${process.pid}, no session id resolved)`,
+    );
   }
 
   const inflight = toolsInflight.get(cacheKey);

@@ -251,6 +251,8 @@ export async function POST(req: Request) {
   let billingFinalized = false;
   let finalCreditCalculation: CreditCalculation | undefined;
   let creditLimitReached = false;
+  let firstModelChunkAt: number | null = null;
+  let stepIndex = 0;
   const calculateChatCredits = (models: BillableModelUsage[]) =>
     calculateCredits({
       models,
@@ -344,7 +346,24 @@ export async function POST(req: Request) {
       },
     ],
     ...getProviderOptions(model.id, verifiedUserId),
-    onStepFinish: ({ usage, toolCalls }) => {
+    onChunk: ({ chunk }) => {
+      if (firstModelChunkAt !== null) return;
+      firstModelChunkAt = performance.now();
+      console.log(
+        `model first chunk (${chunk.type}): ${Math.round(firstModelChunkAt - latency.start)}ms since request start`,
+      );
+    },
+    onStepFinish: ({ usage, toolCalls, finishReason }) => {
+      stepIndex += 1;
+      console.log(
+        `model step ${stepIndex} finished: ${Math.round(performance.now() - latency.start)}ms since request start`,
+        JSON.stringify({
+          finishReason,
+          toolCalls: toolCalls.map((toolCall) => toolCall.toolName),
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+        }),
+      );
       completedStepUsages.push(usageFromAiSdk(model.id, usage));
       meteredToolCostNanoUsd += calculateMeteredToolCostNanoUsd(
         toolCalls.map((toolCall) => toolCall.toolName),
@@ -368,6 +387,14 @@ export async function POST(req: Request) {
       await closeMcpClientsOnce();
     },
     onFinish: async ({ totalUsage }) => {
+      console.log(
+        `model stream finished: ${Math.round(performance.now() - latency.start)}ms since request start`,
+        JSON.stringify({
+          steps: stepIndex,
+          inputTokens: totalUsage.inputTokens,
+          outputTokens: totalUsage.outputTokens,
+        }),
+      );
       await deductUsage(
         appendImageAnalysisUsage([
           usageFromAiSdk(model.id, totalUsage),
@@ -433,10 +460,15 @@ export async function POST(req: Request) {
         if (firstChunk) {
           firstChunk = false;
           console.log(
-            `first stream chunk: ${Math.round(performance.now() - requestStart)}ms since request start`,
+            `response stream opened: ${Math.round(performance.now() - requestStart)}ms since request start`,
           );
         }
         controller.enqueue(chunk);
+      },
+      flush() {
+        console.log(
+          `response stream closed: ${Math.round(performance.now() - requestStart)}ms since request start`,
+        );
       },
     }),
   );
@@ -1190,7 +1222,7 @@ const createLatencyLogger = () => {
   return {
     step: (name: string, extra?: Record<string, unknown>) => {
       const now = performance.now();
-      const line = `${name}: +${Math.round(now - last)}ms (${Math.round(now - start)}ms total)`;
+      const line = `[pid ${process.pid}] ${name}: +${Math.round(now - last)}ms (${Math.round(now - start)}ms total)`;
       console.log(extra ? `${line} ${JSON.stringify(extra)}` : line);
       last = now;
     },

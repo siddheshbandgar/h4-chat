@@ -1170,7 +1170,7 @@ function getProviderOptions(modelId: string, userId: string) {
     return {
       providerOptions: {
         gateway: {
-          order: ["digitalocean", "deepseek", "fireworks"],
+          order: ["deepseek", "fireworks"],
           user: userId,
           tags: ["feature:chat"],
         },

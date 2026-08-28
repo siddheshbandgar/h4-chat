@@ -1,6 +1,6 @@
 "use client";
 
-import { useChat } from "@ai-sdk/react";
+import { Chat as ChatSession, useChat } from "@ai-sdk/react";
 import { MessageList } from "@/components/chat/message-list";
 import { ChatInput } from "@/components/chat/chat-input";
 import {
@@ -43,6 +43,7 @@ import type { ThreadCursor, ThreadsPage } from "@/lib/services/thread-service";
 import { parseChatApiError } from "@/lib/billing/chat-error";
 import type { IUser } from "@/lib/types/user";
 import { createDefaultClientBilling } from "@/lib/billing/summary";
+import { getThreadChat } from "@/lib/thread-chat-registry";
 
 interface ChatProps {
   threadId: string;
@@ -62,6 +63,10 @@ type GeneratedTitleResponse = {
 };
 
 let newThreadDraft = "";
+let latestHasMcpServers: boolean | undefined;
+// Same reason: onError is bound once per thread, so it must not hold the
+// setter of a component that has since unmounted.
+let latestSetSelectedModel: ((model: AIModel) => void) | undefined;
 let consumedPromptFromUrl: string | undefined;
 
 const deductCreditsFromCachedUser = (
@@ -155,8 +160,6 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   const [queuedMessages, setQueuedMessages] = useState<QueuedChatMessage[]>([]);
   const [isSendingQueuedMessage, setIsSendingQueuedMessage] = useState(false);
   const threadWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const loadedThreadIdRef = useRef<string | null>(null);
-  const previousThreadIdRef = useRef(threadId);
   const composioAuthResumeStartedRef = useRef(false);
   const promptFromUrlSentRef = useRef(false);
   const pendingQueuedMessageIdRef = useRef<string | null>(null);
@@ -174,89 +177,101 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   // Only skip MCP on the server when we know the user has none; while loading,
   // omit the flag so the API still fetches (safe for first paint / cache miss).
   const hasMcpServers = mcpServersFetched ? mcpServers.length > 0 : undefined;
-  const hasMcpServersRef = useRef(hasMcpServers);
-  hasMcpServersRef.current = hasMcpServers;
+  latestHasMcpServers = hasMcpServers;
+  latestSetSelectedModel = setSelectedModel;
 
   const { createThread, addMessageToThread } = useThreadActions();
 
   // Load thread data if threadId exists
   const { data: threadData } = useThread(threadId || "", isNewThread);
 
-  const { messages, setMessages, sendMessage, status, stop } =
-    useChat<ThreadMessage>({
-      transport: new DefaultChatTransport({
-        api: "/api/chat",
-        body: () =>
-          hasMcpServersRef.current === undefined
-            ? {}
-            : { hasMcpServers: hasMcpServersRef.current },
-      }),
-      onError: (error) => {
-        const parsedError = parseChatApiError(error.message);
-        if (parsedError.code === "INVALID_MODEL") {
-          setSelectedModel(
-            (parsedError.fallbackModelId
-              ? getModelById(parsedError.fallbackModelId)
-              : undefined) ?? getDefaultModel(),
-          );
-        }
-        if (uid && parsedError.billingCode) {
-          void queryClient.invalidateQueries({
-            queryKey: userKeys.detail(uid),
-          });
-        }
-        const msg =
-          parsedError.code === "INSUFFICIENT_CREDITS"
-            ? {
-                ...generateDefaultErrorMessage("Credit limit reached"),
-                metadata: {
-                  creditLimitReached: true,
-                  creditLimitNotice: "credits_exhausted" as const,
-                },
-              }
-            : generateDefaultErrorMessage(
-                parsedError.message ||
-                  "I'm sorry, I'm having trouble processing your request. Please try again later.",
+  // One Chat per thread, kept in a module registry so navigating away does not
+  // destroy a running stream. Bound once per thread on purpose: rebuilding it on
+  // every dependency change would drop whatever it is streaming.
+  const chatSession = useMemo(
+    () =>
+      getThreadChat(threadId, () => {
+        const session: ChatSession<ThreadMessage> = new ChatSession<ThreadMessage>({
+          id: threadId,
+          transport: new DefaultChatTransport({
+            api: "/api/chat",
+            body: () =>
+              latestHasMcpServers === undefined
+                ? {}
+                : { hasMcpServers: latestHasMcpServers },
+          }),
+          onError: (error) => {
+            const parsedError = parseChatApiError(error.message);
+            if (parsedError.code === "INVALID_MODEL") {
+              latestSetSelectedModel?.(
+                (parsedError.fallbackModelId
+                  ? getModelById(parsedError.fallbackModelId)
+                  : undefined) ?? getDefaultModel(),
               );
-        setMessages((prevMessages) => [...prevMessages, msg]);
-        if (
-          parsedError.code === "INSUFFICIENT_CREDITS" &&
-          threadId
-        ) {
-          enqueueThreadWrite(() => saveMessageToThread(msg)).catch((error) => {
-            console.error("Failed to save credit-limit notice:", error);
-          });
-        }
-      },
-      onToolCall: ({ toolCall }) => {
-        console.log("Tool call: ", toolCall);
-      },
-      onFinish: ({ message, messages: finishedMessages }) => {
-        console.log("threadId: ", threadId);
-        const creditsUsed = message.metadata?.creditsUsed ?? 0;
-        if (uid && creditsUsed > 0) {
-          queryClient.setQueryData<IUser>(
-            userKeys.detail(uid),
-            (data) => deductCreditsFromCachedUser(data, creditsUsed),
-          );
-        }
+            }
+            if (uid && parsedError.billingCode) {
+              void queryClient.invalidateQueries({
+                queryKey: userKeys.detail(uid),
+              });
+            }
+            const msg =
+              parsedError.code === "INSUFFICIENT_CREDITS"
+                ? {
+                    ...generateDefaultErrorMessage("Credit limit reached"),
+                    metadata: {
+                      creditLimitReached: true,
+                      creditLimitNotice: "credits_exhausted" as const,
+                    },
+                  }
+                : generateDefaultErrorMessage(
+                    parsedError.message ||
+                      "I'm sorry, I'm having trouble processing your request. Please try again later.",
+                  );
+            session.messages = [...session.messages, msg];
+            if (
+              parsedError.code === "INSUFFICIENT_CREDITS" &&
+              threadId
+            ) {
+              enqueueThreadWrite(() => saveMessageToThread(msg)).catch((error) => {
+                console.error("Failed to save credit-limit notice:", error);
+              });
+            }
+          },
+          onToolCall: ({ toolCall }) => {
+            console.log("Tool call: ", toolCall);
+          },
+          onFinish: ({ message, messages: finishedMessages }) => {
+            console.log("threadId: ", threadId);
+            const creditsUsed = message.metadata?.creditsUsed ?? 0;
+            if (uid && creditsUsed > 0) {
+              queryClient.setQueryData<IUser>(
+                userKeys.detail(uid),
+                (data) => deductCreditsFromCachedUser(data, creditsUsed),
+              );
+            }
 
-        // Save assistant message to thread when response is complete
-        if (threadId) {
-          enqueueThreadWrite(() =>
-            saveMessageToThread(normalizeThreadMessage(message)),
-          ).catch((error) => {
-            console.error("Failed to save assistant message:", error);
-          });
-        }
-      },
-    });
+            // Save assistant message to thread when response is complete
+            if (threadId) {
+              enqueueThreadWrite(() =>
+                saveMessageToThread(normalizeThreadMessage(message)),
+              ).catch((error) => {
+                console.error("Failed to save assistant message:", error);
+              });
+            }
+          },
+        });
+
+        return session;
+      }),
+    [threadId],
+  );
+
+  const { messages, setMessages, sendMessage, status, stop } =
+    useChat<ThreadMessage>({ chat: chatSession });
 
   const isLoading = status === "submitted" || status === "streaming";
-  const visibleMessages = useMemo(
-    () => (loadedThreadIdRef.current === threadId ? messages : []),
-    [threadId, messages],
-  );
+  // The instance is per thread, so its messages always belong to this thread.
+  const visibleMessages = messages;
   // Token context calculation disabled for performance.
   const totalTokenUsage: ThreadMessageMetadata | undefined = undefined;
   /*
@@ -285,55 +300,27 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
   }, [visibleMessages]);
   */
 
-  // Clear stale messages immediately when the route changes to another thread.
-  // Layout effect so the cached messages swap in before paint, not after.
+  // Seed a freshly created instance from the cached thread, and pick up a reply
+  // a stream saved elsewhere. Never while streaming: this instance is the truth
+  // then, and the cache is behind it.
   useLayoutEffect(() => {
-    if (previousThreadIdRef.current === threadId) {
+    if (isNewThread || !threadData || status !== "ready") {
       return;
     }
 
-    previousThreadIdRef.current = threadId;
-    loadedThreadIdRef.current = null;
-    setMessages([]);
-  }, [threadId, setMessages]);
+    const cached = threadData.messages;
+    const isUnseeded = messages.length === 0 && cached.length > 0;
+    // A trailing user message means our own send is still settling, and
+    // adopting the cache there would duplicate it.
+    const hasNewerReply =
+      cached.length > messages.length && cached.at(-1)?.role === "assistant";
 
-  // Replace messages when navigating between existing threads.
-  useLayoutEffect(() => {
-    if (!threadId) {
+    if (!isUnseeded && !hasNewerReply) {
       return;
     }
 
-    if (isNewThread) {
-      if (loadedThreadIdRef.current !== threadId) {
-        setMessages([]);
-        loadedThreadIdRef.current = threadId;
-      }
-      return;
-    }
-
-    if (!threadData) {
-      return;
-    }
-
-    if (loadedThreadIdRef.current !== threadId) {
-      setMessages(threadData.messages.map(normalizeThreadMessage));
-      loadedThreadIdRef.current = threadId;
-      return;
-    }
-
-    // Pick up a reply that a detached stream finished while we were away. Must
-    // be a trailing assistant message: a trailing user one means our own send is
-    // still in flight, and adopting the cache there would duplicate it.
-    if (
-      status !== "ready" ||
-      threadData.messages.length <= messages.length ||
-      threadData.messages.at(-1)?.role !== "assistant"
-    ) {
-      return;
-    }
-
-    setMessages(threadData.messages.map(normalizeThreadMessage));
-  }, [threadId, threadData, isNewThread, messages, setMessages, status]);
+    setMessages(cached.map(normalizeThreadMessage));
+  }, [isNewThread, threadData, messages.length, status, setMessages]);
 
   useEffect(() => {
     if (!isNewThread) return;
@@ -767,9 +754,7 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
         modelId: selectedModel.id,
         authToken: await auth.currentUser?.getIdToken(),
         threadId,
-        ...(hasMcpServersRef.current !== undefined
-          ? { hasMcpServers: hasMcpServersRef.current }
-          : {}),
+        ...(hasMcpServers !== undefined ? { hasMcpServers } : {}),
       },
     };
   }

@@ -158,6 +158,7 @@ export const MessageList = memo(function MessageList({
   const suppressScrollButtonUntilRef = useRef(0);
   const showScrollToBottomRef = useRef(false);
   const activeResponseScrollLockRef = useRef(false);
+  const hasMountScrolledRef = useRef(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const messageSnapshot = getMessageSnapshot(messages);
   const messageSnapshotKey = `${messageSnapshot.count}:${messageSnapshot.firstId ?? ""}:${
@@ -206,6 +207,19 @@ export const MessageList = memo(function MessageList({
       (messageSnapshot.firstId !== previousSnapshot.firstId ||
         (messageSnapshot.count <= previousSnapshot.count &&
           messageSnapshot.lastId !== previousSnapshot.lastId));
+
+    // Land at the bottom on mount even mid-stream. Returning to a thread that
+    // is still responding arrives with its messages already in place, so none
+    // of the transitions below fire, and the lock only exists to avoid yanking
+    // the view while the user reads — which cannot apply before first paint.
+    if (!hasMountScrolledRef.current && messageSnapshot.count > 0) {
+      hasMountScrolledRef.current = true;
+      startPinnedBottomScroll();
+
+      return () => {
+        stopPinnedBottomScroll();
+      };
+    }
 
     if (shouldLockActiveResponseScroll) {
       stopPinnedBottomScroll();

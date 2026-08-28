@@ -11,6 +11,7 @@ import { connectionsQueryOptions } from "@/lib/hooks/connections/use-connections
 import { usePathname, useRouter } from "next/navigation";
 import { PwaServiceWorkerRegistrar } from "@/components/pwa-service-worker-registrar";
 import { getFirebaseAnalytics } from "@/lib/clients/firebase-analytics";
+import { clearThreadChats } from "@/lib/thread-chat-registry";
 
 interface ClientProviderProps {
   children: React.ReactNode;
@@ -56,6 +57,7 @@ const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!uid) {
       if (previousUidRef.current) {
         queryClient.clear();
+        clearThreadChats();
       }
       previousUidRef.current = undefined;
       return;

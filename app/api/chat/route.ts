@@ -89,7 +89,7 @@ export async function POST(req: Request) {
   const parallelStart = performance.now();
   console.log("chat parallel fetches started", {
     threadId,
-    fetches: ["billing/user", "helpers", "mcp firestore"],
+    fetches: ["billing/user", "helpers", "mcp firestore", "composio"],
   });
   const availableHelpersPromise = (async () => {
     const start = performance.now();
@@ -131,6 +131,23 @@ export async function POST(req: Request) {
     }
   })();
 
+  // Composio only needed resolvedUserInfo.composioSessionId as a shortcut to skip
+  // a Firestore read; the in-process sessionIdCache already covers the warm case
+  // and the cold case can do its own read. Starting it here overlaps it with the
+  // billing read instead of serializing it behind that read.
+  const composioToolsPromise = (async () => {
+    const start = performance.now();
+    const tools = await getComposioTools(
+      verifiedUserId,
+      getBaseUrl(req),
+      threadId,
+    );
+    console.log(
+      `composio tools: +${Math.round(performance.now() - start)}ms (${Math.round(performance.now() - parallelStart)}ms since parallel start)`,
+    );
+    return tools;
+  })();
+
   let availableCredits: number;
   let creditMultiplier: number;
   let resolvedUserInfo: Partial<IUser>;
@@ -158,19 +175,7 @@ export async function POST(req: Request) {
   latency.step("billing access");
 
   const [composioTools, mcpContext, availableHelpers] = await Promise.all([
-    (async () => {
-      const start = performance.now();
-      const tools = await getComposioTools(
-        verifiedUserId,
-        getBaseUrl(req),
-        threadId,
-        resolvedUserInfo.composioSessionId,
-      );
-      console.log(
-        `composio tools: +${Math.round(performance.now() - start)}ms (${Math.round(performance.now() - parallelStart)}ms since parallel start)`,
-      );
-      return tools;
-    })(),
+    composioToolsPromise,
     (async () => {
       const mcpServersResult = await mcpServersResultPromise;
       if ("error" in mcpServersResult) {
@@ -873,7 +878,11 @@ async function getComposioTools(
   try {
     return await getComposioSessionTools(userId, {
       callbackUrl: baseUrl ? `${baseUrl}/api/composio/callback` : undefined,
-      skipStoredSessionRead: true,
+      // Only safe to skip the stored-session read when the caller already has
+      // the id. Skipping it without one makes resolveStoredSessionId return
+      // undefined on a cold worker, which silently mints a brand-new session
+      // and orphans the user's existing one.
+      skipStoredSessionRead: Boolean(userComposioSessionId),
       userComposioSessionId,
       authContext: baseUrl
         ? {

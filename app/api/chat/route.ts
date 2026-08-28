@@ -1209,15 +1209,17 @@ function getProviderOptions(modelId: string, userId: string) {
           // inceptron, digitalocean) serve it with reasoning off: they emit no
           // reasoning tokens and answer basic multi-step questions wrong, so
           // their lower price is not a discount on the same thing. Ordered
-          // runinfra (cheapest that still thinks, highest throughput) → novita
-          // (proven, fastest to first token) → deepseek (first-party floor,
-          // priciest output). runinfra leads to measure it against the novita
-          // baseline captured on 2026-08-28: ~1.4-1.6s to first token, ~4s per
-          // tool-loop step, 2.5s for a no-tool reply. Note `order` is a
-          // preference, not a pin — the gateway falls through to other
-          // providers, so the logged provider is the only reliable record of
-          // who actually served a request.
-          order: ["runinfra", "novita", "deepseek"],
+          // togetherai → runinfra → deepseek (first-party floor, priciest
+          // output). Measured on 2026-08-28, no-tool reply end to end:
+          // runinfra ~1.5s (~950ms to first token), novita ~2.5s (~1.5s to
+          // first token). togetherai leads untested — it was not in either
+          // group of the thinking/non-thinking probe, so confirm from the
+          // logged provider field that it serves this model and streams
+          // reasoning before trusting it. Note `order` is a preference, not a
+          // pin: an unrecognized or unavailable provider is skipped silently
+          // and the gateway falls through, so the logged provider is the only
+          // reliable record of who actually served a request.
+          order: ["togetherai", "runinfra", "deepseek"],
           user: userId,
           tags: ["feature:chat"],
         },

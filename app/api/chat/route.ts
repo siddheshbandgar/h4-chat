@@ -4,6 +4,7 @@ import {
   stepCountIs,
   streamText,
   tool,
+  type ProviderMetadata,
   type ToolSet,
 } from "ai";
 import { Geo, geolocation } from "@vercel/functions";
@@ -253,6 +254,19 @@ export async function POST(req: Request) {
   let creditLimitReached = false;
   let firstModelChunkAt: number | null = null;
   let stepIndex = 0;
+  // Which upstream the gateway actually routed to. Three sources, because they
+  // survive different failures:
+  //   - routing.finalProvider is the gateway naming the provider outright, but
+  //     it only rides the gateway's finish chunk, which a stream that dies
+  //     mid-flight never sends.
+  //   - the upstream's own model id ("accounts/fireworks/models/...") and the
+  //     generation id come from the response metadata and HTTP headers at the
+  //     head of the stream, so they survive a mid-stream abort.
+  // The generation id is also the handle for this request in the gateway
+  // dashboard, where the per-provider attempts are visible.
+  let gatewayProvider: string | undefined;
+  let upstreamModelId: string | undefined;
+  let gatewayGenerationId: string | undefined;
   const calculateChatCredits = (models: BillableModelUsage[]) =>
     calculateCredits({
       models,
@@ -353,12 +367,24 @@ export async function POST(req: Request) {
         `model first chunk (${chunk.type}): ${Math.round(firstModelChunkAt - latency.start)}ms since request start`,
       );
     },
-    onStepFinish: ({ usage, toolCalls, finishReason }) => {
+    onStepFinish: ({
+      usage,
+      toolCalls,
+      finishReason,
+      response,
+      providerMetadata,
+    }) => {
       stepIndex += 1;
+      gatewayProvider = readGatewayProvider(providerMetadata) ?? gatewayProvider;
+      upstreamModelId ??= response.modelId;
+      gatewayGenerationId ??= response.headers?.["x-generation-id"];
       console.log(
         `model step ${stepIndex} finished: ${Math.round(performance.now() - latency.start)}ms since request start`,
         JSON.stringify({
           finishReason,
+          provider: gatewayProvider,
+          upstreamModelId,
+          generationId: gatewayGenerationId,
           toolCalls: toolCalls.map((toolCall) => toolCall.toolName),
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
@@ -373,6 +399,11 @@ export async function POST(req: Request) {
       console.error("streamText error", {
         threadId,
         modelId: model.id,
+        // Undefined when the stream dies before the first step finishes; the
+        // gateway dashboard still has the request under generationId.
+        provider: gatewayProvider,
+        upstreamModelId,
+        generationId: gatewayGenerationId,
         elapsedMs: Math.round(performance.now() - latency.start),
         completedSteps: completedStepUsages.length,
         imageAnalysisCalls: imageAnalysisUsage.calls,
@@ -391,6 +422,9 @@ export async function POST(req: Request) {
         `model stream finished: ${Math.round(performance.now() - latency.start)}ms since request start`,
         JSON.stringify({
           steps: stepIndex,
+          provider: gatewayProvider,
+          upstreamModelId,
+          generationId: gatewayGenerationId,
           inputTokens: totalUsage.inputTokens,
           outputTokens: totalUsage.outputTokens,
         }),
@@ -1228,6 +1262,19 @@ const createLatencyLogger = () => {
     },
     start,
   };
+};
+
+// The gateway reports its routing decision on the finish chunk as
+// providerMetadata.gateway.routing.finalProvider ("fireworks", "deepseek", …).
+const readGatewayProvider = (
+  providerMetadata: ProviderMetadata | undefined,
+): string | undefined => {
+  const routing = providerMetadata?.gateway?.routing;
+  if (typeof routing !== "object" || routing === null || Array.isArray(routing)) {
+    return undefined;
+  }
+  const finalProvider = (routing as Record<string, unknown>).finalProvider;
+  return typeof finalProvider === "string" ? finalProvider : undefined;
 };
 
 const serializeStreamError = (

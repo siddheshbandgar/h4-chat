@@ -3,11 +3,11 @@ import type { AIModel } from "@/lib/available-models";
 export const BILLING_TIMEZONE = "Asia/Kolkata";
 export const CREDIT_FORMULA_VERSION = 1;
 export const MODEL_RATE_VERSION = 1;
-export const PLUS_CREDIT_MULTIPLIER = 2.5;
-export const PRO_CREDIT_MULTIPLIER = 7;
-export const FREE_CREDIT_MULTIPLIER = 7;
-// Used only when a caller bills without a plan in hand; the entry paid tier is
-// the conservative choice there.
+// Credits cost ~₹0.04 in every plan, so the multiplier alone sets the margin.
+export const PLUS_CREDIT_MULTIPLIER = 7;
+export const PRO_CREDIT_MULTIPLIER = 10;
+export const FREE_CREDIT_MULTIPLIER = 8.5;
+// Used only when a caller bills without a plan in hand.
 export const DEFAULT_CREDIT_MULTIPLIER = PLUS_CREDIT_MULTIPLIER;
 export const WELCOME_CREDITS = 500;
 

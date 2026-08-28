@@ -133,6 +133,7 @@ interface MessageListProps {
   threadId: string;
   messages: ThreadMessage[];
   status?: "submitted" | "streaming" | "ready" | "error";
+  isBackgroundResponsePending?: boolean;
   toolApps?: ToolAppIcon[];
   mcpServers?: StoredMcpServer[];
 }
@@ -141,6 +142,7 @@ export const MessageList = memo(function MessageList({
   threadId,
   messages,
   status = "ready",
+  isBackgroundResponsePending = false,
   toolApps = [],
   mcpServers = [],
 }: MessageListProps) {
@@ -464,6 +466,9 @@ export const MessageList = memo(function MessageList({
             );
           })}
           {showLoadingIndicator && <LoadingMessage />}
+          {!showLoadingIndicator && isBackgroundResponsePending && (
+            <LoadingMessage label="Still responding..." />
+          )}
           <div className="h-1" />
         </div>
       </div>
@@ -560,7 +565,11 @@ const ActiveMessageItem = ({
   );
 };
 
-const LoadingMessage = () => (
+const LoadingMessage = ({
+  label = "Generating response...",
+}: {
+  label?: string;
+}) => (
   <div className="group/message min-w-0">
     <div className="flex min-w-0 w-full justify-start">
       <div
@@ -575,7 +584,7 @@ const LoadingMessage = () => (
           duration={1.5}
           spread={1.5}
         >
-          Generating response...
+          {label}
         </TextShimmer>
       </div>
     </div>

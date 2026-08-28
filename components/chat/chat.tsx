@@ -43,6 +43,11 @@ import type { ThreadCursor, ThreadsPage } from "@/lib/services/thread-service";
 import { parseChatApiError } from "@/lib/billing/chat-error";
 import type { IUser } from "@/lib/types/user";
 import { createDefaultClientBilling } from "@/lib/billing/summary";
+import {
+  markThreadStreamEnded,
+  markThreadStreamStarted,
+  useIsThreadStreaming,
+} from "@/lib/active-chat-streams";
 
 interface ChatProps {
   threadId: string;
@@ -218,6 +223,7 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
                 parsedError.message ||
                   "I'm sorry, I'm having trouble processing your request. Please try again later.",
               );
+        markThreadStreamEnded(threadId);
         setMessages((prevMessages) => [...prevMessages, msg]);
         if (
           parsedError.code === "INSUFFICIENT_CREDITS" &&
@@ -233,6 +239,7 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
       },
       onFinish: ({ message, messages: finishedMessages }) => {
         console.log("threadId: ", threadId);
+        markThreadStreamEnded(threadId);
         const creditsUsed = message.metadata?.creditsUsed ?? 0;
         if (uid && creditsUsed > 0) {
           queryClient.setQueryData<IUser>(
@@ -253,6 +260,26 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
     });
 
   const isLoading = status === "submitted" || status === "streaming";
+  // A stream started here and left running when we navigated away still counts
+  // as this thread responding, so the flag has to outlive the component.
+  const hasStreamedHereRef = useRef(false);
+  const isThreadStreaming = useIsThreadStreaming(threadId);
+  const isBackgroundResponsePending = isThreadStreaming && !isLoading;
+
+  useEffect(() => {
+    if (isLoading) {
+      hasStreamedHereRef.current = true;
+      markThreadStreamStarted(threadId);
+      return;
+    }
+
+    // Only clear a stream this instance owns; a detached one clears itself from
+    // onFinish/onError, which still fire after unmount.
+    if (hasStreamedHereRef.current) {
+      hasStreamedHereRef.current = false;
+      markThreadStreamEnded(threadId);
+    }
+  }, [isLoading, threadId]);
   const visibleMessages = useMemo(
     () => (loadedThreadIdRef.current === threadId ? messages : []),
     [threadId, messages],
@@ -790,6 +817,7 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
             threadId={threadId}
             messages={visibleMessages}
             status={status}
+            isBackgroundResponsePending={isBackgroundResponsePending}
             toolApps={toolApps}
             mcpServers={mcpServers}
           />

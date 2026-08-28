@@ -5,7 +5,9 @@ import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkToc from "remark-toc";
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useRef,
   useEffect,
@@ -39,7 +41,9 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react";
-import CodeBlock from "./code-block";
+// Most chats never contain a fenced code block, so the highlighter and its
+// language definitions load on first sight of one rather than with the page.
+const CodeBlock = lazy(() => import("./code-block"));
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -72,11 +76,12 @@ const markdownComponents = {
       return <code className={className}>{children}</code>;
     }
 
+    const value = String(children).replace(/\n$/, "");
+
     return (
-      <CodeBlock
-        value={String(children).replace(/\n$/, "")}
-        language={match[1]}
-      />
+      <Suspense fallback={<PlainCodeBlock value={value} />}>
+        <CodeBlock value={value} language={match[1]} />
+      </Suspense>
     );
   },
   pre: ({ children }) => (
@@ -985,6 +990,20 @@ const MarkdownPart = memo(({ text }: { text: string }) => (
 ));
 
 MarkdownPart.displayName = "MarkdownPart";
+
+// Shown while the highlighter chunk loads. Mirrors a11yDark's pre styling so
+// the highlighted version swaps in without the block resizing or changing
+// colour — it matters most mid-stream, where blocks appear as they are typed.
+const PlainCodeBlock = ({ value }: { value: string }) => (
+  <div className="max-w-full overflow-x-auto [&_pre]:my-0 [&_pre]:max-w-none">
+    <pre
+      className="overflow-auto rounded-[0.3em] p-[1em] font-mono text-[#f8f8f2]"
+      style={{ background: "#2b2b2b", lineHeight: 1.5 }}
+    >
+      <code>{value}</code>
+    </pre>
+  </div>
+);
 
 const InlineImage = ({
   src,

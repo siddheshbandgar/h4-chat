@@ -301,13 +301,15 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
 
   // Replace messages when navigating between existing threads.
   useLayoutEffect(() => {
-    if (!threadId || loadedThreadIdRef.current === threadId) {
+    if (!threadId) {
       return;
     }
 
     if (isNewThread) {
-      setMessages([]);
-      loadedThreadIdRef.current = threadId;
+      if (loadedThreadIdRef.current !== threadId) {
+        setMessages([]);
+        loadedThreadIdRef.current = threadId;
+      }
       return;
     }
 
@@ -315,9 +317,28 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
       return;
     }
 
+    if (loadedThreadIdRef.current !== threadId) {
+      setMessages(threadData.messages.map(normalizeThreadMessage));
+      loadedThreadIdRef.current = threadId;
+      return;
+    }
+
+    // Navigating away mid-response leaves the stream running detached; it saves
+    // the reply into the query cache, which this instance would otherwise never
+    // read back. Only adopt a cache that has grown a trailing *assistant*
+    // message — the user message is written before the send completes, so a
+    // trailing user message just means our own send is still in flight, and
+    // replacing the list there would duplicate it.
+    if (
+      status !== "ready" ||
+      threadData.messages.length <= messages.length ||
+      threadData.messages.at(-1)?.role !== "assistant"
+    ) {
+      return;
+    }
+
     setMessages(threadData.messages.map(normalizeThreadMessage));
-    loadedThreadIdRef.current = threadId;
-  }, [threadId, threadData, isNewThread, setMessages]);
+  }, [threadId, threadData, isNewThread, messages, setMessages, status]);
 
   useEffect(() => {
     if (!isNewThread) return;

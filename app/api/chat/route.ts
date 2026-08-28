@@ -1204,7 +1204,17 @@ function getProviderOptions(modelId: string, userId: string) {
     return {
       providerOptions: {
         gateway: {
-          order: ["deepseek", "fireworks"],
+          // Only providers that actually run this model in its thinking
+          // configuration. Several cheaper ones (relace, deepinfra, morph,
+          // inceptron, digitalocean) serve it with reasoning off: they emit no
+          // reasoning tokens and answer basic multi-step questions wrong, so
+          // their lower price is not a discount on the same thing. Ordered
+          // novita (proven, fastest to first token) → runinfra (cheapest that
+          // still thinks, highest throughput) → deepseek (first-party floor,
+          // priciest output). Note `order` is a preference, not a pin — the
+          // gateway falls through to other providers, so the logged provider
+          // is the only reliable record of who actually served a request.
+          order: ["novita", "runinfra", "deepseek"],
           user: userId,
           tags: ["feature:chat"],
         },

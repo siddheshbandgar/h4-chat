@@ -44,6 +44,7 @@ import { parseChatApiError } from "@/lib/billing/chat-error";
 import type { IUser } from "@/lib/types/user";
 import { createDefaultClientBilling } from "@/lib/billing/summary";
 import { getThreadChat } from "@/lib/thread-chat-registry";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 
 interface ChatProps {
   threadId: string;
@@ -178,6 +179,8 @@ export function Chat({ threadId, isNew = false }: ChatProps) {
 
   // Load thread data if threadId exists
   const { data: threadData } = useThread(threadId || "", isNewThread);
+
+  useDocumentTitle(threadData?.title);
 
   // One Chat per thread, kept in a module registry so navigating away does not
   // destroy a running stream. Bound once per thread on purpose: rebuilding it on

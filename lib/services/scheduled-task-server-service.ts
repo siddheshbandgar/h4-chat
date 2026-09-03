@@ -616,7 +616,11 @@ class ScheduledTaskServerService {
             tags: ["feature:automation"],
           },
         },
-        system: getScheduledTaskSystemPrompt(Boolean(composioTools), mcpContext?.servers),
+        system: getScheduledTaskSystemPrompt(
+          Boolean(composioTools),
+          mcpContext?.servers,
+          mcpContext?.needsAuth,
+        ),
         messages: [
           {
             role: "user",
@@ -749,6 +753,12 @@ function getScheduledTaskSystemPrompt(
         toolNames: string[];
       }>
     | undefined,
+  mcpNeedsAuth:
+    | Array<{
+        id: string;
+        name: string;
+      }>
+    | undefined,
 ) {
   return `You are Sakhi executing an automation for the user. Complete the task directly and return a concise result summary in markdown.
 
@@ -760,6 +770,13 @@ Guidelines:
 ${
   composioEnabled
     ? `- Connected-app tool names follow ${COMPOSIO_TOOL_NAME_PATTERN}. Discover tools with ${COMPOSIO_META_TOOLS.SEARCH_TOOLS}; examples include ${COMPOSIO_TOOLKIT_EXAMPLES.join(", ")}.`
+    : ""
+}
+${
+  mcpNeedsAuth?.length
+    ? `- These MCP servers need sign-in and cannot be used in this run: ${mcpNeedsAuth
+        .map((server) => server.name)
+        .join(", ")}.`
     : ""
 }
 ${

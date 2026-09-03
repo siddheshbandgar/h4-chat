@@ -14,6 +14,7 @@ import {
   Plus,
   Trash2,
   X,
+  LogIn,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -407,6 +408,9 @@ const AccountSettings = () => {
 const McpSettings = () => {
   const { uid } = useAuth();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const {
     data: mcpServers = [],
     isLoading,
@@ -452,6 +456,28 @@ const McpSettings = () => {
     setMcpId(slugifyMcpId(mcpName));
   }, [mcpId, mcpName]);
 
+  React.useEffect(() => {
+    const mcpAuth = searchParams.get("mcpAuth");
+    if (!mcpAuth) return;
+
+    if (mcpAuth === "complete") {
+      const mcpName = searchParams.get("mcpName");
+      toast.success(
+        mcpName ? `Signed in to ${mcpName}` : "MCP signed in successfully",
+      );
+      void refetch();
+    } else if (mcpAuth === "error") {
+      toast.error(searchParams.get("mcpError") || "Unable to sign in to this MCP");
+    }
+
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("mcpAuth");
+    next.delete("mcpError");
+    next.delete("mcpName");
+    const query = next.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [pathname, refetch, router, searchParams]);
+
   const handleAddMcpServer = async () => {
     if (!uid) {
       toast.error("Sign in to save MCP servers");
@@ -487,7 +513,7 @@ const McpSettings = () => {
     setIsSavingMcp(true);
 
     try {
-      await mcpServerService.saveServer(uid, {
+      const saved = await mcpServerService.saveServer(uid, {
         id,
         name,
         url,
@@ -502,12 +528,43 @@ const McpSettings = () => {
       setMcpHeaders("");
       setMcpTransport("http");
       setIsAdding(false);
-      toast.success(`${name} MCP saved`);
+      toast.success(
+        saved.authStatus === "required"
+          ? `${name} MCP saved. Sign in to connect your account.`
+          : `${name} MCP saved`,
+      );
     } catch (error) {
       console.error("Failed to save MCP server:", error);
       toast.error("Unable to save MCP server");
     } finally {
       setIsSavingMcp(false);
+    }
+  };
+
+  const handleSignInMcpServer = async (server: StoredMcpServer) => {
+    if (!uid) return;
+
+    setPendingMcpId(server.id);
+
+    try {
+      const oauth = await mcpServerService.startOAuth(uid, server.id);
+      if (oauth.redirectUrl) {
+        window.location.assign(oauth.redirectUrl);
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: mcpServerKeys.list(uid) });
+      toast.success(
+        oauth.authStatus === "connected"
+          ? `${server.name} is already signed in`
+          : `${server.name} does not need sign-in`,
+      );
+    } catch (error) {
+      console.error("Failed to start MCP sign-in:", error);
+      toast.error(
+        error instanceof Error ? error.message : "Unable to start MCP sign-in",
+      );
+    } finally {
+      setPendingMcpId(undefined);
     }
   };
 
@@ -556,8 +613,9 @@ const McpSettings = () => {
         <div>
           <h2 className="text-xl font-semibold">MCP Servers</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Connect a remote MCP server over HTTP or SSE to extend what Sakhi
-            can do.
+            Connect a remote MCP server over HTTP or SSE. If the server uses
+            OAuth, like INDmoney, you'll be asked to sign in. Some brokers only
+            allow Claude or Cursor, so those won't connect here yet.
           </p>
         </div>
       </div>
@@ -596,8 +654,37 @@ const McpSettings = () => {
                   <p className="truncate text-xs text-muted-foreground">
                     {server.url}
                   </p>
+                  {server.authStatus === "connected" ? (
+                    <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+                      Signed in
+                    </p>
+                  ) : server.authStatus === "required" ||
+                    server.authStatus === "pending" ? (
+                    <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+                      Sign in required
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
+                  {(server.authStatus === "required" ||
+                    server.authStatus === "pending") && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={cn(settingsBtnClass, "h-8 px-3")}
+                      onClick={() => handleSignInMcpServer(server)}
+                      disabled={pendingMcpId === server.id || !uid}
+                      aria-label={`Sign in to ${server.name}`}
+                    >
+                      {pendingMcpId === server.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <LogIn className="h-3.5 w-3.5" />
+                      )}
+                      Sign in
+                    </Button>
+                  )}
                   <Switch
                     checked={server.enabled}
                     onCheckedChange={(enabled) =>

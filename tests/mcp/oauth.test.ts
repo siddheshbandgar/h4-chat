@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import {
+  deriveMcpAuthStatus,
+  parseMcpOAuthRecord,
+  parseWwwAuthenticateResourceMetadata,
+  sanitizeMcpServerForClient,
+} from "@/lib/types/mcp-server";
+import { oauthTokensFromRecord, selectMcpOAuthClientAuth } from "@/lib/mcp-oauth";
+
+describe("MCP OAuth helpers", () => {
+  it("reads the protected resource URL from WWW-Authenticate", () => {
+    const header =
+      'Bearer error="invalid_token", error_description="Authentication required", resource_metadata="https://mcp.indmoney.com/.well-known/oauth-protected-resource/mcp"';
+
+    expect(parseWwwAuthenticateResourceMetadata(header)).toBe(
+      "https://mcp.indmoney.com/.well-known/oauth-protected-resource/mcp",
+    );
+  });
+
+  it("keeps client credentials when status is missing", () => {
+    expect(
+      parseMcpOAuthRecord({
+        clientId: "client-123",
+        clientSecret: "secret",
+        codeVerifier: "verifier",
+      }),
+    ).toEqual({
+      status: "pending",
+      clientId: "client-123",
+      clientSecret: "secret",
+      codeVerifier: "verifier",
+    });
+  });
+
+  it("treats a connected record without a token as sign-in required", () => {
+    expect(
+      deriveMcpAuthStatus({
+        status: "connected",
+      }),
+    ).toBe("required");
+    expect(
+      deriveMcpAuthStatus({
+        status: "connected",
+        accessToken: "token",
+      }),
+    ).toBe("connected");
+  });
+
+  it("strips OAuth secrets from the client payload", () => {
+    const publicServer = sanitizeMcpServerForClient("indmoney", {
+      name: "INDmoney",
+      url: "https://mcp.indmoney.com/mcp",
+      transport: "http",
+      enabled: true,
+      oauth: {
+        status: "connected",
+        accessToken: "secret-token",
+        refreshToken: "secret-refresh",
+        clientSecret: "secret-client",
+      },
+    });
+
+    expect(publicServer.authStatus).toBe("connected");
+    expect(publicServer).not.toHaveProperty("oauth");
+    expect(JSON.stringify(publicServer)).not.toContain("secret-token");
+    expect(JSON.stringify(publicServer)).not.toContain("secret-refresh");
+    expect(JSON.stringify(publicServer)).not.toContain("secret-client");
+  });
+
+  it("converts stored OAuth records into SDK tokens", () => {
+    expect(
+      oauthTokensFromRecord(
+        parseMcpOAuthRecord({
+          status: "connected",
+          accessToken: "access",
+          refreshToken: "refresh",
+          tokenType: "Bearer",
+          scope: "portfolio:read",
+        }),
+      ),
+    ).toEqual({
+      access_token: "access",
+      token_type: "Bearer",
+      refresh_token: "refresh",
+      scope: "portfolio:read",
+    });
+  });
+
+  it("prefers client_secret_post when both methods are advertised", () => {
+    expect(
+      selectMcpOAuthClientAuth({
+        token_endpoint_auth_methods_supported: [
+          "client_secret_post",
+          "client_secret_basic",
+        ],
+        grant_types_supported: ["authorization_code", "refresh_token"],
+      }),
+    ).toEqual({
+      tokenEndpointAuthMethod: "client_secret_post",
+      grantTypes: ["authorization_code", "refresh_token"],
+    });
+  });
+
+  it("uses client_secret_basic when that is the only advertised method", () => {
+    expect(
+      selectMcpOAuthClientAuth({
+        token_endpoint_auth_methods_supported: ["client_secret_basic"],
+        grant_types_supported: ["authorization_code"],
+      }),
+    ).toEqual({
+      tokenEndpointAuthMethod: "client_secret_basic",
+      grantTypes: ["authorization_code"],
+    });
+  });
+});

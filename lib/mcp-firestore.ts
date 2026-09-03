@@ -1,12 +1,26 @@
 import { getAdminFirestore } from "@/lib/clients/firebase-admin";
-import type { McpServerInput } from "@/lib/mcp";
-import { normalizeMcpHeaders } from "@/lib/types/mcp-server";
+import {
+  deriveMcpAuthStatus,
+  normalizeMcpHeaders,
+  parseMcpOAuthRecord,
+  type McpOAuthRecord,
+  type McpOAuthStatus,
+  type McpTransport,
+} from "@/lib/types/mcp-server";
 
-// The MCP server list rarely changes, so cache per user for a short window to
-// keep it off the hot path of every chat request. Fluid Compute reuses
-// function instances, so this cache survives across requests on a warm instance.
+export type FirestoreMcpServer = {
+  id: string;
+  name?: string;
+  url: string;
+  transport: McpTransport;
+  headers?: Record<string, string>;
+  enabled?: boolean;
+  authStatus?: McpOAuthStatus;
+  oauth?: McpOAuthRecord;
+};
+
 const CACHE_TTL_MS = 30_000;
-const cache = new Map<string, { expiresAt: number; servers: McpServerInput[] }>();
+const cache = new Map<string, { expiresAt: number; servers: FirestoreMcpServer[] }>();
 
 export const invalidateUserMcpServersCache = (userId: string) => {
   cache.delete(userId);
@@ -16,7 +30,7 @@ export const getUserMcpServersFromFirestore = async ({
   userId,
 }: {
   userId?: string;
-}): Promise<McpServerInput[]> => {
+}): Promise<FirestoreMcpServer[]> => {
   if (!userId) {
     return [];
   }
@@ -37,7 +51,7 @@ export const getUserMcpServersFromFirestore = async ({
     const snapshot = await db.collection(`users/${userId}/mcpServers`).get();
 
     const servers = snapshot.docs
-      .map((doc): McpServerInput | undefined => {
+      .map((doc): FirestoreMcpServer | undefined => {
         const data = doc.data();
         const id = typeof data.id === "string" ? data.id : doc.id;
         const url = typeof data.url === "string" ? data.url : undefined;
@@ -46,6 +60,8 @@ export const getUserMcpServersFromFirestore = async ({
           return undefined;
         }
 
+        const oauth = parseMcpOAuthRecord(data.oauth);
+
         return {
           id,
           name: typeof data.name === "string" ? data.name : undefined,
@@ -53,9 +69,11 @@ export const getUserMcpServersFromFirestore = async ({
           transport: data.transport === "sse" ? "sse" : "http",
           headers: normalizeMcpHeaders(data.headers),
           enabled: typeof data.enabled === "boolean" ? data.enabled : true,
+          authStatus: deriveMcpAuthStatus(data.oauth),
+          oauth,
         };
       })
-      .filter((server): server is McpServerInput => Boolean(server))
+      .filter((server): server is FirestoreMcpServer => Boolean(server))
       .filter((server) => server.enabled !== false);
 
     cache.set(userId, { expiresAt: Date.now() + CACHE_TTL_MS, servers });

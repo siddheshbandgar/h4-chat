@@ -360,10 +360,10 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
-    // Everything else (composioAuthIntents, users/*/mcpServers,
-    // users/*/creditUsage, etc.) is written and read exclusively through
-    // the Admin SDK on the server, which never goes through these rules —
-    // so direct client access is denied by default here.
+    // Everything else (composioAuthIntents, mcpOAuthStates,
+    // users/*/mcpServers, users/*/creditUsage, etc.) is written and read
+    // exclusively through the Admin SDK on the server, which never goes
+    // through these rules — so direct client access is denied by default here.
     // ---------------------------------------------------------------------
 
     match /{document=**} {

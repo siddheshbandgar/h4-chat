@@ -5,7 +5,7 @@ import {
   parseWwwAuthenticateResourceMetadata,
   sanitizeMcpServerForClient,
 } from "@/lib/types/mcp-server";
-import { oauthTokensFromRecord, selectMcpOAuthClientAuth } from "@/lib/mcp-oauth";
+import { oauthTokensFromRecord, selectMcpOAuthClientAuth, getMcpOAuthRedirectUris, getPublicRequestBaseUrl } from "@/lib/mcp-oauth";
 
 describe("MCP OAuth helpers", () => {
   it("reads the protected resource URL from WWW-Authenticate", () => {
@@ -111,5 +111,66 @@ describe("MCP OAuth helpers", () => {
       tokenEndpointAuthMethod: "client_secret_basic",
       grantTypes: ["authorization_code"],
     });
+  });
+
+  it("uses the request host so trysakhi and the tunnel stay distinct", () => {
+    expect(
+      getPublicRequestBaseUrl(
+        new Request("https://internal/oauth", {
+          headers: {
+            "x-forwarded-host": "trysakhi.com",
+            "x-forwarded-proto": "https",
+          },
+        }),
+      ),
+    ).toBe("https://trysakhi.com");
+    expect(
+      getPublicRequestBaseUrl(
+        new Request("https://internal/oauth", {
+          headers: {
+            "x-forwarded-host": "tunnel.reelads.pro",
+            "x-forwarded-proto": "https",
+          },
+        }),
+      ),
+    ).toBe("https://tunnel.reelads.pro");
+  });
+
+  it("registers callbacks for every configured public origin", () => {
+    const previousOrigins = process.env.MCP_OAUTH_PUBLIC_ORIGINS;
+    const previousBaseUrl = process.env.NEXT_PUBLIC_BASE_URL;
+    const previousAppUrl = process.env.APP_URL;
+
+    process.env.NEXT_PUBLIC_BASE_URL = "https://trysakhi.com";
+    process.env.APP_URL = "https://tunnel.reelads.pro/";
+    delete process.env.MCP_OAUTH_PUBLIC_ORIGINS;
+
+    try {
+      const uris = getMcpOAuthRedirectUris("https://trysakhi.com/oauth/callback");
+      expect(uris).toContain("https://trysakhi.com/oauth/callback");
+      expect(uris).toContain("https://tunnel.reelads.pro/oauth/callback");
+      expect(uris).toContain(
+        "https://trysakhi.com/api/mcp-servers/oauth/callback",
+      );
+      expect(uris).toContain(
+        "https://tunnel.reelads.pro/api/mcp-servers/oauth/callback",
+      );
+    } finally {
+      if (previousOrigins === undefined) {
+        delete process.env.MCP_OAUTH_PUBLIC_ORIGINS;
+      } else {
+        process.env.MCP_OAUTH_PUBLIC_ORIGINS = previousOrigins;
+      }
+      if (previousBaseUrl === undefined) {
+        delete process.env.NEXT_PUBLIC_BASE_URL;
+      } else {
+        process.env.NEXT_PUBLIC_BASE_URL = previousBaseUrl;
+      }
+      if (previousAppUrl === undefined) {
+        delete process.env.APP_URL;
+      } else {
+        process.env.APP_URL = previousAppUrl;
+      }
+    }
   });
 });

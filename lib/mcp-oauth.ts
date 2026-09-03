@@ -57,13 +57,38 @@ const getDb = () => {
   return db;
 };
 
+const isLoopbackHost = (host: string) =>
+  host.startsWith("localhost") || host.startsWith("127.0.0.1");
+
+const normalizeOrigin = (value: string) => value.replace(/\/$/, "");
+
+export const getPublicAppOrigins = () => {
+  const values = [
+    process.env.NEXT_PUBLIC_BASE_URL,
+    process.env.APP_URL,
+    ...(process.env.MCP_OAUTH_PUBLIC_ORIGINS?.split(",") ?? []),
+  ];
+
+  return [
+    ...new Set(
+      values
+        .map((value) => value?.trim())
+        .filter((value): value is string => Boolean(value))
+        .map(normalizeOrigin),
+    ),
+  ];
+};
+
 export const getPublicRequestBaseUrl = (req: Request) => {
   const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const forwardedProto =
     req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  const host =
+    forwardedHost || req.headers.get("host")?.split(",")[0]?.trim();
 
-  if (forwardedHost) {
-    return `${forwardedProto}://${forwardedHost}`.replace(/\/$/, "");
+  if (host && !isLoopbackHost(host)) {
+    const proto = forwardedHost ? forwardedProto : "https";
+    return normalizeOrigin(`${proto}://${host}`);
   }
 
   const origin = new URL(req.url).origin;
@@ -71,15 +96,15 @@ export const getPublicRequestBaseUrl = (req: Request) => {
     return origin;
   }
 
-  return (
+  return normalizeOrigin(
     process.env.NEXT_PUBLIC_BASE_URL ||
-    process.env.APP_URL ||
-    origin
-  ).replace(/\/$/, "");
+      process.env.APP_URL ||
+      origin,
+  );
 };
 
 export const getMcpOAuthCallbackUrl = (baseUrl: string) =>
-  `${baseUrl.replace(/\/$/, "")}/oauth/callback`;
+  `${normalizeOrigin(baseUrl)}/oauth/callback`;
 
 export const selectMcpOAuthClientAuth = (metadata: {
   token_endpoint_auth_methods_supported?: unknown;
@@ -119,30 +144,35 @@ export const selectMcpOAuthClientAuth = (metadata: {
   return { tokenEndpointAuthMethod, grantTypes };
 };
 
-const redirectUrisForCallback = (callbackUrl: string) => {
+export const getMcpOAuthRedirectUris = (callbackUrl: string) => {
   const uris = [callbackUrl];
-  try {
-    const url = new URL(callbackUrl);
-    const hosts =
-      url.hostname === "localhost" || url.hostname === "127.0.0.1"
+  const candidates = [
+    callbackUrl,
+    ...getPublicAppOrigins().flatMap((origin) => [
+      getMcpOAuthCallbackUrl(origin),
+      `${normalizeOrigin(origin)}/api/mcp-servers/oauth/callback`,
+    ]),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate);
+      const hosts = isLoopbackHost(url.hostname)
         ? ["localhost", "127.0.0.1"]
         : [url.hostname];
-    const paths = [
-      url.pathname,
-      "/oauth/callback",
-      "/api/mcp-servers/oauth/callback",
-    ];
+      const paths = ["/oauth/callback", "/api/mcp-servers/oauth/callback"];
 
-    for (const host of hosts) {
-      for (const path of paths) {
-        const next = new URL(url.href);
-        next.hostname = host;
-        next.pathname = path;
-        uris.push(next.toString());
+      for (const host of hosts) {
+        for (const path of paths) {
+          const next = new URL(url.href);
+          next.hostname = host;
+          next.pathname = path;
+          uris.push(next.toString());
+        }
       }
+    } catch {
+      continue;
     }
-  } catch {
-    return [...new Set(uris)];
   }
 
   return [...new Set(uris)];
@@ -589,7 +619,7 @@ export const createMcpOAuthProvider = ({
         : ["authorization_code", "refresh_token"];
 
       return {
-        redirect_uris: redirectUrisForCallback(callback),
+        redirect_uris: getMcpOAuthRedirectUris(callback),
         client_name: "Sakhi",
         grant_types: grantTypes,
         response_types: ["code"],

@@ -5,7 +5,8 @@ import {
   parseWwwAuthenticateResourceMetadata,
   sanitizeMcpServerForClient,
 } from "@/lib/types/mcp-server";
-import { oauthTokensFromRecord, selectMcpOAuthClientAuth, getMcpOAuthRedirectUris, getPublicRequestBaseUrl } from "@/lib/mcp-oauth";
+import { oauthTokensFromRecord, selectMcpOAuthClientAuth, getMcpOAuthRedirectUris, getPublicRequestBaseUrl, oauthRequirementFromUnauthorizedResponse, getAuthorizationServerMetadataUrls } from "@/lib/mcp-oauth";
+import { resolveMcpRedirect } from "@/lib/mcp-http";
 
 describe("MCP OAuth helpers", () => {
   it("reads the protected resource URL from WWW-Authenticate", () => {
@@ -172,5 +173,57 @@ describe("MCP OAuth helpers", () => {
         process.env.APP_URL = previousAppUrl;
       }
     }
+  });
+
+  it("follows same-origin redirects and rejects cross-origin ones", () => {
+    expect(
+      resolveMcpRedirect("https://mcp.groww.in/mcp", "/mcp/"),
+    ).toEqual({
+      url: "https://mcp.groww.in/mcp/",
+      sameOrigin: true,
+    });
+    expect(
+      resolveMcpRedirect(
+        "https://mcp.example.com/mcp",
+        "https://evil.example/steal",
+      ).sameOrigin,
+    ).toBe(false);
+  });
+
+  it("treats a 401 without protected-resource metadata as OAuth required", () => {
+    expect(
+      oauthRequirementFromUnauthorizedResponse("https://mcp.example.com/sse"),
+    ).toEqual({
+      required: true,
+      scope: undefined,
+      authorizationServerUrl: "https://mcp.example.com/sse",
+    });
+  });
+
+  it("discovers OIDC metadata URLs alongside OAuth AS metadata", () => {
+    expect(
+      getAuthorizationServerMetadataUrls("https://api.example.com/tenant"),
+    ).toEqual([
+      "https://api.example.com/.well-known/oauth-authorization-server/tenant",
+      "https://api.example.com/.well-known/openid-configuration/tenant",
+      "https://api.example.com/tenant/.well-known/openid-configuration",
+      "https://api.example.com/.well-known/oauth-authorization-server",
+      "https://api.example.com/.well-known/openid-configuration",
+    ]);
+  });
+
+  it("parses grant types from either a string or an array", () => {
+    expect(
+      parseMcpOAuthRecord({
+        status: "required",
+        grantTypes: "authorization_code refresh_token",
+      })?.grantTypes,
+    ).toEqual(["authorization_code", "refresh_token"]);
+    expect(
+      parseMcpOAuthRecord({
+        status: "required",
+        grantTypes: ["authorization_code"],
+      })?.grantTypes,
+    ).toEqual(["authorization_code"]);
   });
 });

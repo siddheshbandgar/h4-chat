@@ -7,6 +7,7 @@ import {
 import { v4 as uuid } from "uuid";
 import { getAdminFirestore } from "@/lib/clients/firebase-admin";
 import { invalidateUserMcpServersCache } from "@/lib/mcp-firestore";
+import { fetchFollowingSameOriginRedirects } from "@/lib/mcp-http";
 import {
   parseMcpOAuthRecord,
   parseWwwAuthenticateResourceMetadata,
@@ -237,9 +238,11 @@ export const isMcpUnauthorizedError = (error: unknown) => {
 export const probeMcpOAuthRequirement = async ({
   url,
   headers,
+  transport = "http",
 }: {
   url: string;
   headers?: Record<string, string>;
+  transport?: McpTransport;
 }): Promise<{
   required: boolean;
   scope?: string;
@@ -247,25 +250,33 @@ export const probeMcpOAuthRequirement = async ({
 }> => {
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        ...headers,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: {
-          protocolVersion: "2025-03-26",
-          capabilities: {},
-          clientInfo: { name: "h4-chat", version: "0.1.0" },
-        },
-      }),
-      redirect: "follow",
-    });
+    response =
+      transport === "sse"
+        ? await fetchFollowingSameOriginRedirects(url, {
+            method: "GET",
+            headers: {
+              Accept: "text/event-stream",
+              ...headers,
+            },
+          })
+        : await fetchFollowingSameOriginRedirects(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json, text/event-stream",
+              ...headers,
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "initialize",
+              params: {
+                protocolVersion: "2025-03-26",
+                capabilities: {},
+                clientInfo: { name: "h4-chat", version: "0.1.0" },
+              },
+            }),
+          });
   } catch (error) {
     console.error("MCP OAuth probe failed:", error);
     return { required: false };
@@ -283,36 +294,42 @@ export const probeMcpOAuthRequirement = async ({
     url,
     resourceMetadataUrl,
   );
-  if (!metadata) return { required: false };
 
-  const authorizationServers = Array.isArray(metadata.authorization_servers)
+  return oauthRequirementFromUnauthorizedResponse(url, metadata);
+};
+
+export const oauthRequirementFromUnauthorizedResponse = (
+  serverUrl: string,
+  metadata?: Record<string, unknown>,
+) => {
+  const authorizationServers = Array.isArray(metadata?.authorization_servers)
     ? metadata.authorization_servers.filter(
         (value): value is string => typeof value === "string",
       )
     : [];
-  if (authorizationServers.length === 0) return { required: false };
-
-  const scopes = Array.isArray(metadata.scopes_supported)
+  const scopes = Array.isArray(metadata?.scopes_supported)
     ? metadata.scopes_supported.filter(
         (value): value is string => typeof value === "string",
       )
     : [];
 
   return {
-    required: true,
+    required: true as const,
     scope: scopes.length > 0 ? scopes.join(" ") : undefined,
-    authorizationServerUrl: authorizationServers[0],
+    authorizationServerUrl: authorizationServers[0] ?? serverUrl,
   };
 };
 
 export const discoverMcpOAuthClientSettings = async ({
   url,
   headers,
+  transport = "http",
 }: {
   url: string;
   headers?: Record<string, string>;
+  transport?: McpTransport;
 }) => {
-  const probe = await probeMcpOAuthRequirement({ url, headers });
+  const probe = await probeMcpOAuthRequirement({ url, headers, transport });
   if (!probe.required) {
     return { required: false as const };
   }
@@ -344,6 +361,7 @@ export const startMcpOAuth = async ({
   const settings = await discoverMcpOAuthClientSettings({
     url: server.url,
     headers: server.headers,
+    transport: server.transport,
   });
 
   if (!settings.required) {
@@ -367,7 +385,7 @@ export const startMcpOAuth = async ({
     scope: settings.scope ?? existing.scope,
     redirectUrl,
     tokenEndpointAuthMethod: settings.tokenEndpointAuthMethod,
-    grantTypes: settings.grantTypes.join(" "),
+    grantTypes: settings.grantTypes,
   };
 
   await saveMcpOAuthRecord(userId, serverId, record);
@@ -425,6 +443,7 @@ export const prepareMcpOAuth = async ({
   const probe = await probeMcpOAuthRequirement({
     url: server.url,
     headers: server.headers,
+    transport: server.transport,
   });
 
   if (!probe.required) {
@@ -445,6 +464,20 @@ export const prepareMcpOAuth = async ({
     scope: probe.scope ?? server.oauth?.scope,
   });
   return { authStatus: "required" as const };
+};
+
+export const handleMcpOAuthCallbackRequest = async (request: Request) => {
+  const requestUrl = new URL(request.url);
+  const redirectUrl = await finishMcpOAuth({
+    code: requestUrl.searchParams.get("code") ?? undefined,
+    state: requestUrl.searchParams.get("state") ?? undefined,
+    error: requestUrl.searchParams.get("error") ?? undefined,
+    errorDescription:
+      requestUrl.searchParams.get("error_description") ?? undefined,
+    redirectBaseUrl: getPublicRequestBaseUrl(request),
+  });
+
+  return Response.redirect(redirectUrl);
 };
 
 export const finishMcpOAuth = async ({
@@ -614,9 +647,10 @@ export const createMcpOAuthProvider = ({
     },
     get clientMetadata() {
       const callback = current.redirectUrl || redirectUrl;
-      const grantTypes = current.grantTypes
-        ? current.grantTypes.split(" ").filter(Boolean)
-        : ["authorization_code", "refresh_token"];
+      const grantTypes =
+        current.grantTypes && current.grantTypes.length > 0
+          ? current.grantTypes
+          : ["authorization_code", "refresh_token"];
 
       return {
         redirect_uris: getMcpOAuthRedirectUris(callback),
@@ -906,9 +940,8 @@ const fetchProtectedResourceMetadata = async (
 
   for (const url of urls) {
     try {
-      const response = await fetch(url, {
+      const response = await fetchFollowingSameOriginRedirects(url, {
         headers: { Accept: "application/json" },
-        redirect: "follow",
       });
       if (!response.ok) continue;
       const parsed: unknown = await response.json();
@@ -921,39 +954,45 @@ const fetchProtectedResourceMetadata = async (
   return undefined;
 };
 
-const fetchAuthorizationServerMetadata = async (authorizationServerUrl: string) => {
-  const urls = buildWellKnownAuthorizationServerUrls(authorizationServerUrl);
-
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, {
-        headers: { Accept: "application/json" },
-        redirect: "follow",
-      });
-      if (!response.ok) continue;
-      const parsed: unknown = await response.json();
-      if (isRecord(parsed)) return parsed;
-    } catch {
-      continue;
-    }
-  }
-
-  return undefined;
-};
-
-const buildWellKnownAuthorizationServerUrls = (authorizationServerUrl: string) => {
+export const getAuthorizationServerMetadataUrls = (
+  authorizationServerUrl: string,
+) => {
   try {
     const url = new URL(authorizationServerUrl);
     const pathname = url.pathname.replace(/\/$/, "");
     return [
       ...(pathname
-        ? [`${url.origin}/.well-known/oauth-authorization-server${pathname}`]
+        ? [
+            `${url.origin}/.well-known/oauth-authorization-server${pathname}`,
+            `${url.origin}/.well-known/openid-configuration${pathname}`,
+            `${url.origin}${pathname}/.well-known/openid-configuration`,
+          ]
         : []),
       `${url.origin}/.well-known/oauth-authorization-server`,
+      `${url.origin}/.well-known/openid-configuration`,
     ];
   } catch {
     return [];
   }
+};
+
+const fetchAuthorizationServerMetadata = async (authorizationServerUrl: string) => {
+  const urls = getAuthorizationServerMetadataUrls(authorizationServerUrl);
+
+  for (const url of urls) {
+    try {
+      const response = await fetchFollowingSameOriginRedirects(url, {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) continue;
+      const parsed: unknown = await response.json();
+      if (isRecord(parsed)) return parsed;
+    } catch {
+      continue;
+    }
+  }
+
+  return undefined;
 };
 
 const buildWellKnownResourceUrls = (serverUrl: string) => {

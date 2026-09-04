@@ -1,5 +1,6 @@
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import type { ToolSet } from "ai";
+import { fetchFollowingSameOriginRedirects } from "@/lib/mcp-http";
 import {
   createTokensOnlyMcpOAuthProvider,
   isMcpUnauthorizedError,
@@ -7,6 +8,7 @@ import {
 } from "@/lib/mcp-oauth";
 import {
   parseMcpOAuthRecord,
+  parseMcpOAuthStatus,
   type McpOAuthRecord,
   type McpOAuthStatus,
   type McpTransport,
@@ -124,7 +126,7 @@ export const createMcpToolContext = async (
           type: config.transport ?? "http",
           url: config.url,
           headers: config.headers,
-          redirect: "follow",
+          fetch: fetchFollowingSameOriginRedirects,
           ...(authProvider ? { authProvider } : {}),
         },
         onUncaughtError: (error) => {
@@ -207,13 +209,7 @@ const normalizeMcpServerConfig = (value: unknown): McpServerConfig | undefined =
     transport: value.transport === "sse" ? "sse" : "http",
     headers: normalizeHeaders(value.headers),
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
-    authStatus:
-      value.authStatus === "required" ||
-      value.authStatus === "pending" ||
-      value.authStatus === "connected" ||
-      value.authStatus === "none"
-        ? value.authStatus
-        : undefined,
+    authStatus: parseMcpOAuthStatus(value.authStatus),
     oauth: parseMcpOAuthRecord(value.oauth),
   };
 };

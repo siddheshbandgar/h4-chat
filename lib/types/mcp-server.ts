@@ -22,7 +22,7 @@ export type McpOAuthRecord = {
   state?: string;
   redirectUrl?: string;
   tokenEndpointAuthMethod?: McpOAuthClientAuthMethod;
-  grantTypes?: string;
+  grantTypes?: string[];
 };
 
 export type StoredMcpServer = {
@@ -74,7 +74,14 @@ export const parseMcpOAuthRecord = (value: unknown): McpOAuthRecord | undefined 
   ) {
     record.tokenEndpointAuthMethod = value.tokenEndpointAuthMethod;
   }
-  if (typeof value.grantTypes === "string") record.grantTypes = value.grantTypes;
+  if (Array.isArray(value.grantTypes)) {
+    const grantTypes = value.grantTypes.filter(
+      (item): item is string => typeof item === "string" && item.length > 0,
+    );
+    if (grantTypes.length > 0) record.grantTypes = grantTypes;
+  } else if (typeof value.grantTypes === "string" && value.grantTypes.trim()) {
+    record.grantTypes = value.grantTypes.split(" ").filter(Boolean);
+  }
 
   return record;
 };

@@ -4,6 +4,7 @@ import {
 import { auth } from "@/lib/clients/firebase";
 import {
   normalizeMcpHeaders,
+  parseMcpOAuthStatus,
   type StoredMcpServer,
 } from "@/lib/types/mcp-server";
 
@@ -54,13 +55,7 @@ const normalizeMcpServer = (
     transport: value.transport === "sse" ? "sse" : "http",
     headers: normalizeMcpHeaders(value.headers),
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
-    authStatus:
-      value.authStatus === "required" ||
-      value.authStatus === "pending" ||
-      value.authStatus === "connected" ||
-      value.authStatus === "none"
-        ? value.authStatus
-        : undefined,
+    authStatus: parseMcpOAuthStatus(value.authStatus),
     createdAt: normalizeDate(value.createdAt),
     updatedAt: normalizeDate(value.updatedAt),
   };

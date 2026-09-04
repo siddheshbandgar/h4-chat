@@ -202,6 +202,7 @@ export async function POST(req: Request) {
     composioToolCount: composioTools ? Object.keys(composioTools).length : 0,
     mcpToolCount: mcpContext?.tools ? Object.keys(mcpContext.tools).length : 0,
     mcpServerCount: mcpContext?.servers?.length ?? 0,
+    mcpNeedsAuthCount: mcpContext?.needsAuth?.length ?? 0,
   });
   console.log(
     `parallel complete: ${Math.round(performance.now() - parallelStart)}ms`,
@@ -236,6 +237,7 @@ export async function POST(req: Request) {
     Boolean(composioTools),
     needsComposioFileRule,
     mcpContext?.servers,
+    mcpContext?.needsAuth,
     resolvedUserInfo,
     memoryEnabled,
     availableHelpers,
@@ -546,6 +548,12 @@ const getSystemPrompt = (
         toolNames: string[];
       }>
     | undefined,
+  mcpNeedsAuth:
+    | Array<{
+        id: string;
+        name: string;
+      }>
+    | undefined,
   userInfo: Partial<IUser>,
   memoryEnabled: boolean,
   availableHelpers: Helper[],
@@ -589,6 +597,13 @@ const getSystemPrompt = (
     ${
       needsComposioFileRule
         ? `- For uploaded file URLs unsupported by this model, use connected-app tools to inspect/analyze the file before answering; never guess file contents without tool results.`
+        : ""
+    }
+    ${
+      mcpNeedsAuth?.length
+        ? `- These MCP servers are saved but not signed in. Tell the user to open Settings → MCP and click Sign in before you can use them: ${mcpNeedsAuth
+            .map((server) => server.name)
+            .join(", ")}. Do not invent data from them.`
         : ""
     }
     ${

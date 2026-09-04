@@ -5,9 +5,12 @@ import {
   isComposioConfigured,
 } from "@/lib/composio";
 import { getConnectionLimitForUser } from "@/lib/billing/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { getAdminFirestore } from "@/lib/clients/firebase-admin";
 import { verifyFirebaseIdToken } from "@/lib/firebase-auth-server";
 import { invalidateUserMcpServersCache } from "@/lib/mcp-firestore";
+import { sanitizeMcpServerForClient } from "@/lib/types/mcp-server";
+import { prepareMcpOAuth } from "@/lib/mcp-oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +60,9 @@ export async function GET(request: Request) {
       .collection("mcpServers")
       .get();
     return Response.json({
-      servers: snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+      servers: snapshot.docs.map((doc) =>
+        sanitizeMcpServerForClient(doc.id, doc.data()),
+      ),
     });
   } catch (error) {
     return errorResponse(error);
@@ -84,16 +89,27 @@ export async function POST(request: Request) {
       .collection("mcpServers")
       .doc(parsed.data.server.id);
     const existing = await ref.get();
+    const existingUrl =
+      typeof existing.data()?.url === "string" ? existing.data()?.url : undefined;
+    const urlChanged = Boolean(existingUrl && existingUrl !== parsed.data.server.url);
     await ref.set(
       {
         ...parsed.data.server,
         createdAt: existing.data()?.createdAt ?? parsed.data.server.createdAt ?? now,
         updatedAt: now,
+        ...(urlChanged ? { oauth: FieldValue.delete() } : {}),
       },
       { merge: true },
     );
     invalidateUserMcpServersCache(userId);
-    return Response.json({ success: true });
+    const oauth = await prepareMcpOAuth({
+      userId,
+      serverId: parsed.data.server.id,
+    }).catch((error) => {
+      console.error("Failed to probe MCP OAuth requirement:", error);
+      return { authStatus: "none" as const };
+    });
+    return Response.json({ success: true, authStatus: oauth.authStatus });
   } catch (error) {
     return errorResponse(error);
   }
@@ -112,15 +128,22 @@ export async function PATCH(request: Request) {
     if (parsed.data.update.enabled === true) {
       await assertConnectionSlot(userId, parsed.data.serverId);
     }
-    await getDb()
+    const ref = getDb()
       .collection("users")
       .doc(userId)
       .collection("mcpServers")
-      .doc(parsed.data.serverId)
-      .update({
-        ...parsed.data.update,
-        updatedAt: new Date().toISOString(),
-      });
+      .doc(parsed.data.serverId);
+    const existing = await ref.get();
+    const existingUrl =
+      typeof existing.data()?.url === "string" ? existing.data()?.url : undefined;
+    const urlChanged = Boolean(
+      parsed.data.update.url && existingUrl && existingUrl !== parsed.data.update.url,
+    );
+    await ref.update({
+      ...parsed.data.update,
+      updatedAt: new Date().toISOString(),
+      ...(urlChanged ? { oauth: FieldValue.delete() } : {}),
+    });
     invalidateUserMcpServersCache(userId);
     return Response.json({ success: true });
   } catch (error) {

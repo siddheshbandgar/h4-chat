@@ -4,6 +4,7 @@ import {
 import { auth } from "@/lib/clients/firebase";
 import {
   normalizeMcpHeaders,
+  parseMcpOAuthStatus,
   type StoredMcpServer,
 } from "@/lib/types/mcp-server";
 
@@ -54,6 +55,7 @@ const normalizeMcpServer = (
     transport: value.transport === "sse" ? "sse" : "http",
     headers: normalizeMcpHeaders(value.headers),
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
+    authStatus: parseMcpOAuthStatus(value.authStatus),
     createdAt: normalizeDate(value.createdAt),
     updatedAt: normalizeDate(value.updatedAt),
   };
@@ -118,6 +120,10 @@ class McpServerService {
       }),
     });
     if (!response.ok) throw new Error(await readError(response));
+    const body = (await response.json()) as {
+      authStatus?: StoredMcpServer["authStatus"];
+    };
+    return { authStatus: body.authStatus };
   }
 
   async updateServer(
@@ -141,6 +147,36 @@ class McpServerService {
   async deleteServer(uid: string, serverId: string) {
     if (!uid) throw new Error("Sign in is required");
     const response = await fetch("/api/mcp-servers", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        authToken: await getAuthToken(),
+        serverId,
+      }),
+    });
+    if (!response.ok) throw new Error(await readError(response));
+  }
+
+  async startOAuth(uid: string, serverId: string) {
+    if (!uid) throw new Error("Sign in is required");
+    const response = await fetch("/api/mcp-servers/oauth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        authToken: await getAuthToken(),
+        serverId,
+      }),
+    });
+    if (!response.ok) throw new Error(await readError(response));
+    return (await response.json()) as {
+      authStatus: StoredMcpServer["authStatus"];
+      redirectUrl?: string;
+    };
+  }
+
+  async disconnectOAuth(uid: string, serverId: string) {
+    if (!uid) throw new Error("Sign in is required");
+    const response = await fetch("/api/mcp-servers/oauth", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

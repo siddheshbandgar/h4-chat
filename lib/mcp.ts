@@ -1,7 +1,18 @@
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import type { ToolSet } from "ai";
-
-type McpTransport = "http" | "sse";
+import { fetchFollowingSameOriginRedirects } from "@/lib/mcp-http";
+import {
+  createTokensOnlyMcpOAuthProvider,
+  isMcpUnauthorizedError,
+  markMcpOAuthRequired,
+} from "@/lib/mcp-oauth";
+import {
+  parseMcpOAuthRecord,
+  parseMcpOAuthStatus,
+  type McpOAuthRecord,
+  type McpOAuthStatus,
+  type McpTransport,
+} from "@/lib/types/mcp-server";
 
 type McpServerConfig = {
   id: string;
@@ -10,6 +21,8 @@ type McpServerConfig = {
   transport?: McpTransport;
   headers?: Record<string, string>;
   enabled?: boolean;
+  authStatus?: McpOAuthStatus;
+  oauth?: McpOAuthRecord;
 };
 
 export type McpServerInput = {
@@ -19,6 +32,8 @@ export type McpServerInput = {
   transport?: McpTransport;
   headers?: Record<string, string>;
   enabled?: boolean;
+  authStatus?: McpOAuthStatus;
+  oauth?: McpOAuthRecord;
 };
 
 type McpToolContext = {
@@ -30,6 +45,7 @@ type McpToolContext = {
     instructions?: string;
     toolNames: string[];
   }>;
+  needsAuth: Array<{ id: string; name: string }>;
 };
 
 const ZEPTO_SERVER_ID = "zepto";
@@ -80,8 +96,28 @@ export const createMcpToolContext = async (
   const clients: MCPClient[] = [];
   const tools: ToolSet = {};
   const servers: McpToolContext["servers"] = [];
+  const needsAuth: McpToolContext["needsAuth"] = [];
 
   for (const config of configs) {
+    const displayName = config.name ?? config.id;
+    const needsSignIn =
+      (config.authStatus === "required" || config.authStatus === "pending") &&
+      !config.oauth?.accessToken;
+
+    if (needsSignIn) {
+      needsAuth.push({ id: config.id, name: displayName });
+      continue;
+    }
+
+    const authProvider =
+      userId && config.oauth?.accessToken
+        ? createTokensOnlyMcpOAuthProvider({
+            userId,
+            serverId: config.id,
+            record: config.oauth,
+          })
+        : undefined;
+
     try {
       const client = await createMCPClient({
         clientName: "h4-chat",
@@ -90,7 +126,8 @@ export const createMcpToolContext = async (
           type: config.transport ?? "http",
           url: config.url,
           headers: config.headers,
-          redirect: "error",
+          fetch: fetchFollowingSameOriginRedirects,
+          ...(authProvider ? { authProvider } : {}),
         },
         onUncaughtError: (error) => {
           console.error(`MCP uncaught error (${config.id}):`, error);
@@ -103,21 +140,32 @@ export const createMcpToolContext = async (
       clients.push(client);
       servers.push({
         id: config.id,
-        name: config.name ?? config.id,
+        name: displayName,
         instructions: client.instructions,
         toolNames: Object.keys(namespacedTools),
       });
     } catch (error) {
       console.error(`Failed to load MCP server (${config.id}):`, error);
+      if (userId && isMcpUnauthorizedError(error)) {
+        await markMcpOAuthRequired(userId, config.id, config.oauth).catch(
+          (markError) => {
+            console.error(
+              `Failed to mark MCP OAuth required (${config.id}):`,
+              markError,
+            );
+          },
+        );
+        needsAuth.push({ id: config.id, name: displayName });
+      }
     }
   }
 
-  if (Object.keys(tools).length === 0) {
+  if (Object.keys(tools).length === 0 && needsAuth.length === 0) {
     await closeMcpClients(clients);
     return undefined;
   }
 
-  return { tools, clients, servers };
+  return { tools, clients, servers, needsAuth };
 };
 
 export const closeMcpClients = async (clients: MCPClient[]) => {
@@ -161,6 +209,8 @@ const normalizeMcpServerConfig = (value: unknown): McpServerConfig | undefined =
     transport: value.transport === "sse" ? "sse" : "http",
     headers: normalizeHeaders(value.headers),
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
+    authStatus: parseMcpOAuthStatus(value.authStatus),
+    oauth: parseMcpOAuthRecord(value.oauth),
   };
 };
 

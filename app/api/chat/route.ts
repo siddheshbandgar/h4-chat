@@ -14,6 +14,7 @@ import {
   getDefaultModel,
   getModelById,
 } from "@/lib/available-models";
+import { createBookingTools } from "@/lib/booking-tools";
 import { getComposioSessionTools, isComposioConfigured } from "@/lib/composio";
 import { verifyFirebaseIdToken } from "@/lib/firebase-auth-server";
 import { closeMcpClients, createMcpToolContext } from "@/lib/mcp";
@@ -242,7 +243,8 @@ export async function POST(req: Request) {
     memoryEnabled,
     availableHelpers,
     imageAnalysisEnabled,
-  )}\n${getScheduledTaskSystemPrompt()}`;
+  )}\n${getScheduledTaskSystemPrompt()}
+Booking requests: when run_browser_task is available, it supports Uber, Ola, Rapido, Blinkit, Zepto, and Instamart through the user's persistent Composio browser. Be action-first and minimize questions. Start preparing as soon as the intent is usable. For groceries, do not ask about unspecified brands, pack sizes, or quantities: choose a common in-stock everyday option, a standard household size, and one unit, then show the final cart so the user can request changes. Preserve all details the user did specify. For rides, use a saved/current pickup when available and show the complete fare comparison before asking which ride to book. Ask one concise question only when an essential detail is truly missing, such as a destination with no usable match or a delivery location unavailable to the service. Run phase prepare, then watch_browser_task until it returns a fare-comparison or verified-cart screenshot. If the site sends an OTP, call find_login_code; if Gmail has no code, ask the user for it. Passwords may be accepted when the site requires one. Do not narrate progress before or between booking tool calls. In production, booking tool activity is hidden; users should receive only the final result or a required OTP/password question. The UI automatically renders only the last screenshot after the fare/cart is fully ready, after confirmed booking, or after an explicitly requested status check. Summarize the chosen defaults and what is visible, invite a short change request, but do not repeat the screenshot URL or embed it as a Markdown image. Wait for the user's explicit confirmation before phase complete. After completion, report the merchant confirmation; for rides include the visible trip OTP, driver, vehicle, and registration number. Use phase status for a later progress screenshot. Never estimate live fares, inventory, availability, delivery times, route duration, or confirmation. A quote/cart is not a completed booking. If the tools are unavailable, say the booking beta is not enabled for this account.`;
   latency.step("system prompt");
 
   const closeMcpClientsOnce = createCloseMcpClientsOnce(
@@ -323,6 +325,10 @@ export async function POST(req: Request) {
       baseUrl: getBaseUrl(req),
     }),
     ...createUseHelperTools({ availableHelpers }),
+    ...createBookingTools({
+      userId: verifiedUserId,
+      email: resolvedUserInfo.email,
+    }),
     ...composioTools,
     ...mcpContext?.tools,
   } satisfies ToolSet;

@@ -12,15 +12,22 @@ import {
   Hammer,
   Image,
   Inbox,
+  KeyRound,
   ListTodo,
   Package,
   Play,
   PlugZap,
   Receipt,
+  ShoppingCart,
   Sun,
   BookOpen,
+  Car,
 } from "lucide-react";
 import { COMPOSIO_META_TOOLS } from "@/lib/types/composio-tool-slugs";
+import {
+  getBookingServiceLabel,
+  inferBookingService,
+} from "@/lib/booking-evidence";
 
 const SakhiLogoIcon = ({ className }: { className?: string }) =>
   createElement("img", {
@@ -46,6 +53,26 @@ export const toolDisplayNames: Record<
     loading: "Analyzing image...",
     done: "Analyzed image",
     Icon: Image,
+  },
+  run_browser_task: {
+    loading: "Working in the browser...",
+    done: "Used the browser",
+    Icon: Globe,
+  },
+  watch_browser_task: {
+    loading: "Watching the browser...",
+    done: "Captured the browser",
+    Icon: Globe,
+  },
+  stop_browser_task: {
+    loading: "Stopping the browser...",
+    done: "Stopped the browser",
+    Icon: Globe,
+  },
+  find_login_code: {
+    loading: "Checking Gmail for the code...",
+    done: "Checked Gmail for the code",
+    Icon: KeyRound,
   },
   getWeather: {
     loading: "Getting weather...",
@@ -527,6 +554,15 @@ export const getToolDisplayName = (
     };
   }
 
+  if (
+    toolName === "run_browser_task" ||
+    toolName === "watch_browser_task" ||
+    toolName === "stop_browser_task" ||
+    toolName === "find_login_code"
+  ) {
+    return getBookingToolDisplay(toolName, isCalling, isError, toolPart);
+  }
+
   const normalizedToolName = toolName.toUpperCase();
   const toolContext = getToolContext(normalizedToolName, toolPart);
   const appSlugs = getComposioAppSlugs(normalizedToolName, toolContext);
@@ -599,6 +635,85 @@ export const getToolDisplayName = (
     tooltip: `Tool: ${toolName}`,
     source: "native",
   };
+};
+
+const getBookingToolDisplay = (
+  toolName: string,
+  isCalling: boolean,
+  isError: boolean,
+  toolPart?: unknown,
+): ToolDisplay => {
+  const service = getBookingServiceFromToolPart(toolPart);
+  const serviceLabel = getBookingServiceLabel(service);
+  const Icon =
+    toolName === "find_login_code"
+      ? KeyRound
+      : service === "uber" || service === "ola" || service === "rapido"
+        ? Car
+        : service
+          ? ShoppingCart
+          : Globe;
+
+  const labels =
+    toolName === "find_login_code"
+      ? {
+          loading: `Checking Gmail for the ${serviceLabel} code`,
+          done: `Checked Gmail for the ${serviceLabel} code`,
+          error: `Couldn't find the ${serviceLabel} code`,
+        }
+      : toolName === "watch_browser_task"
+        ? {
+            loading: `Watching ${serviceLabel}`,
+            done: `Captured ${serviceLabel}`,
+            error: `Couldn't capture ${serviceLabel}`,
+          }
+        : toolName === "stop_browser_task"
+          ? {
+              loading: `Stopping ${serviceLabel}`,
+              done: `Stopped ${serviceLabel}`,
+              error: `Couldn't stop ${serviceLabel}`,
+            }
+          : {
+              loading: `Working on ${serviceLabel}`,
+              done: `Used ${serviceLabel}`,
+              error: `Couldn't use ${serviceLabel}`,
+            };
+
+  return {
+    displayName: isCalling
+      ? labels.loading
+      : isError
+        ? labels.error
+        : labels.done,
+    Icon,
+    tooltip: `Tool: ${toolName}`,
+    source: "native",
+  };
+};
+
+const getBookingServiceFromToolPart = (toolPart?: unknown) => {
+  if (!toolPart || typeof toolPart !== "object") {
+    return undefined;
+  }
+
+  const part = toolPart as Record<string, unknown>;
+  const containers = [part.input, part.args, part.output, part.result, part];
+
+  for (const container of containers) {
+    if (!container || typeof container !== "object") {
+      continue;
+    }
+    const value = container as Record<string, unknown>;
+    const haystack = [value.service, value.task, value.startUrl, value.summary]
+      .filter((item): item is string => typeof item === "string")
+      .join(" ");
+    const service = inferBookingService(haystack);
+    if (service) {
+      return service;
+    }
+  }
+
+  return undefined;
 };
 
 const getHelperName = (toolPart?: unknown) => {

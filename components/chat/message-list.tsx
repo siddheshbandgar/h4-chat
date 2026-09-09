@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { TextShimmer } from "@/components/ui/text-shimmer";
 import clsx from "clsx";
 import { getToolDisplayName } from "@/lib/types/tool-mappings";
+import { BrowserEvidenceCard } from "@/components/booking/browser-evidence-card";
 import type { StoredMcpServer } from "@/lib/types/mcp-server";
 import {
   getMessageAttachments,
@@ -833,19 +834,34 @@ const ToolPart = memo(
     );
     const logos = getToolLogos(appSlugs, toolApps);
     const isMcp = source === "mcp";
+    const showsBrowserEvidence =
+      !isCalling && toolName === "watch_browser_task";
+    const isBookingTool = [
+      "run_browser_task",
+      "watch_browser_task",
+      "find_login_code",
+      "stop_browser_task",
+    ].includes(toolName);
+    const hideBookingToolInProduction =
+      process.env.NODE_ENV === "production" && isBookingTool;
+
+    if (hideBookingToolInProduction) {
+      return showsBrowserEvidence ? <BrowserEvidenceCard part={part} /> : null;
+    }
 
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div
-            className={`inline-flex items-center gap-2 mr-2 text-sm rounded-full my-2 transition-all duration-300 ease-in-out ${
-              isCalling
-                ? "px-0 py-0"
-                : isError
-                  ? "px-3 py-1.5 bg-destructive/10 text-destructive border border-destructive/25"
-                : "px-3 py-1.5 bg-[var(--tool-call-bg)] text-[var(--tool-call-text)] border border-[color:var(--tool-call-border)]"
-            }`}
-          >
+      <div className="my-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div
+              className={`inline-flex items-center gap-2 mr-2 text-sm rounded-full transition-all duration-300 ease-in-out ${
+                isCalling
+                  ? "px-0 py-0"
+                  : isError
+                    ? "px-3 py-1.5 bg-destructive/10 text-destructive border border-destructive/25"
+                    : "px-3 py-1.5 bg-[var(--tool-call-bg)] text-[var(--tool-call-text)] border border-[color:var(--tool-call-border)]"
+              }`}
+            >
             {isCalling ? (
               <div
                 key={`${toolName}-${toolStatus}-calling`}
@@ -882,16 +898,18 @@ const ToolPart = memo(
                 )}
               </div>
             )}
-          </div>
-        </TooltipTrigger>
-        <TooltipContent
-          side="top"
-          align="start"
-          className="max-w-80 whitespace-pre-wrap text-left leading-relaxed"
-        >
-          {toolError ? `${tooltip}\nError: ${toolError}` : tooltip}
-        </TooltipContent>
-      </Tooltip>
+            </div>
+          </TooltipTrigger>
+          <TooltipContent
+            side="top"
+            align="start"
+            className="max-w-80 whitespace-pre-wrap text-left leading-relaxed"
+          >
+            {toolError ? `${tooltip}\nError: ${toolError}` : tooltip}
+          </TooltipContent>
+        </Tooltip>
+        {showsBrowserEvidence ? <BrowserEvidenceCard part={part} /> : null}
+      </div>
     );
   },
 );

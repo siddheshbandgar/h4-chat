@@ -19,6 +19,10 @@ export interface IUser {
   memoryEnabled: boolean;
   composioSessionId?: string;
   composioSessionUpdatedAt?: string;
+  composioBrowserSessionId?: string;
+  composioBrowserTaskId?: string;
+  composioBrowserSessionUpdatedAt?: string;
+  bookingPhone?: string;
   billing?: UserBilling;
 }
 
